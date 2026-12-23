@@ -1,0 +1,4 @@
+defaults: base.yaml
+experiment_id: E1
+method: qlora_sft
+# TODO: Record the training-data source, license, filters, and hyperparameters before use.

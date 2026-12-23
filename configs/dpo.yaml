@@ -1,0 +1,4 @@
+defaults: base.yaml
+experiment_id: E2
+method: qlora_dpo
+# TODO: Set the E1 checkpoint and preference-data provenance before use.

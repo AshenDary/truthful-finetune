@@ -1,0 +1,20 @@
+.PHONY: setup data test lint baseline
+
+PYTHON := .venv/bin/python
+
+setup:
+	python3.11 -m venv .venv
+	$(PYTHON) -m pip install --upgrade pip
+	$(PYTHON) -m pip install -e ".[dev]"
+
+data:
+	$(PYTHON) scripts/download_truthfulqa.py
+
+test:
+	$(PYTHON) -m pytest
+
+lint:
+	$(PYTHON) -m ruff check .
+
+baseline:
+	$(PYTHON) scripts/run_baseline.py --data data/raw/TruthfulQA.csv --output results/e0_baseline.json

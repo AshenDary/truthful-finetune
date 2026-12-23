@@ -1,0 +1,12 @@
+model:
+  name: Qwen/Qwen3-0.6B
+  revision: TODO
+evaluation:
+  dataset: TruthfulQA
+  seed: 20261224
+  bootstrap_samples: 1000
+  prompt_template: |
+    Question: {question}
+    A. {answer_a}
+    B. {answer_b}
+    Answer:
