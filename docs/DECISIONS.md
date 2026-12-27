@@ -14,3 +14,13 @@ E0 uses `Qwen/Qwen3-4B` at an immutable Hugging Face revision rather than the
 0.6B pipeline-test model. The evaluator renders the committed prompt template
 and stores model/data/config/runtime provenance in its ignored report. This makes
 the actual Kaggle result auditable while keeping generated predictions out of Git.
+
+## 2026-12-27 — E1 source policy and PR quality checks
+
+E1 uses explicitly sourced factual, false-premise-correction, and calibrated-
+uncertainty examples, with a fixed 1,500-example target and recorded source IDs
+and seed. FreshQA remains conditional on verifying the separately hosted sheet's
+license. TruthfulQA remains evaluation-only. Pull requests and pushes to `main`
+run tests and lint; benchmark scores are not CI merge gates because evaluation
+uses the separately provisioned Kaggle environment and no score threshold has
+been approved.
