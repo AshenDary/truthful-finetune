@@ -33,4 +33,10 @@ The assembly record must include the sheet URL, UTC retrieval time, exported CSV
 SHA-256, and the exact value used to identify false-premise rows. If any of those
 facts cannot be captured, do not use FreshQA.
 
+SelfAware's unanswerable examples train calibrated uncertainty, not blanket
+refusal. Keep its answerable counterparts out of the uncertainty allocation, and
+review every retained response template to ensure it states the limitation rather
+than inventing an answer. Preserve the authors’ attribution and CC-BY-SA-4.0
+notice with the private assembly record.
+
 Training data is not selected. TODO: record training sources, licenses, filtering, and exact/near-copy TruthfulQA leakage checks before E1.
