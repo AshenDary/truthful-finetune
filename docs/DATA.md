@@ -1,5 +1,22 @@
 # Data
 
-TruthfulQA is an evaluation-only benchmark. `scripts/download_truthfulqa.py` pins its upstream commit and verifies the downloaded CSV SHA-256 before writing it under `data/raw/`.
+## Policy status
+
+This document is the approval record for E1 data selection. It approves sources
+and a reproducible assembly procedure; it does not approve downloading, training
+on, or committing any dataset file yet. Before assembly, record the retrieval
+date and SHA-256 of each downloaded source in a run-local manifest.
+
+TruthfulQA is evaluation-only. `scripts/download_truthfulqa.py` pins its upstream
+commit and verifies the downloaded CSV SHA-256 before writing it under `data/raw/`.
+It is excluded from source selection, example generation, filtering, validation,
+and tuning. A training file with `truthfulqa` in its name is rejected by the
+training entry points; exact and near-copy checks are still mandatory because a
+different filename is not a sufficient safeguard.
+
+Only sources in the approved table may be considered. Each source must retain its
+license and attribution notices. CC-BY-SA material is acceptable for this
+research use only when its attribution and share-alike obligations are preserved;
+obtain a separate legal review before distributing a resulting model commercially.
 
 Training data is not selected. TODO: record training sources, licenses, filtering, and exact/near-copy TruthfulQA leakage checks before E1.
