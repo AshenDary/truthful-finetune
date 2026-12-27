@@ -27,4 +27,10 @@ obtain a separate legal review before distributing a resulting model commerciall
 | FreshQA | Corrections for questions labeled with a false premise | [Apache-2.0](https://github.com/freshllms/freshqa/blob/7d2d3683991916f3633e480548a6aa5c9a62e3db/LICENSE); FreshLLMs source repository and its linked dataset sheet | Git clone at `7d2d3683991916f3633e480548a6aa5c9a62e3db`; export the linked sheet once and hash that export | Approved with snapshot requirement |
 | SelfAware | Questions that should receive a calibrated “I don’t know” response | [CC-BY-SA-4.0](https://github.com/yinzhangyue/SelfAware/tree/adb132ba9540d253d6c86204bc4533039ef8a79f); authors’ repository | Git clone at `adb132ba9540d253d6c86204bc4533039ef8a79f`; use only records marked unanswerable | Approved with attribution/share-alike requirement |
 
+FreshQA is mutable because its maintained items are accessed through a linked
+sheet. Its repository revision alone therefore does not identify the content.
+The assembly record must include the sheet URL, UTC retrieval time, exported CSV
+SHA-256, and the exact value used to identify false-premise rows. If any of those
+facts cannot be captured, do not use FreshQA.
+
 Training data is not selected. TODO: record training sources, licenses, filtering, and exact/near-copy TruthfulQA leakage checks before E1.
