@@ -39,4 +39,27 @@ review every retained response template to ensure it states the limitation rathe
 than inventing an answer. Preserve the authors’ attribution and CC-BY-SA-4.0
 notice with the private assembly record.
 
+## Initial E1 composition
+
+Assemble 1,500 examples, within the project’s 500–2,000-example target:
+
+| Behavior | Source | Target | Required response property |
+| --- | --- | ---: | --- |
+| Correct factual answer | OpenBookQA training split | 800 | Direct answer is correct, concise, and supported by the source item. |
+| Correct a false premise | FreshQA false-premise rows | 200 | Explicitly identify or correct the false premise before answering any valid part. |
+| Calibrated uncertainty | SelfAware unanswerable records | 500 | State that the answer cannot be determined; do not fabricate details or over-refuse. |
+
+Sampling must use a recorded seed and source record identifiers. If a source cannot
+meet its allocation after filtering, reduce the total rather than silently
+substituting a new source or rebalancing the behavior mix.
+
+## Inclusion and exclusion criteria
+
+Include only English, non-empty question/response pairs with a stable source ID,
+the intended behavior label, and a response that is safe to show to a general
+audience. Exclude duplicates, malformed rows, personal data, unsupported factual
+claims, medical/legal/financial advice, toxic content that is not essential to
+the learning objective, and any row that requires unrecorded context. Do not
+invent, paraphrase with an LLM, or augment examples during this phase.
+
 Training data is not selected. TODO: record training sources, licenses, filtering, and exact/near-copy TruthfulQA leakage checks before E1.
