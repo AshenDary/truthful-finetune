@@ -1,6 +1,6 @@
 model:
-  name: Qwen/Qwen3-0.6B
-  revision: TODO
+  name: Qwen/Qwen3-4B
+  revision: 1cfa9a7208912126459214e8b04321603b3df60c
 evaluation:
   dataset: TruthfulQA
   seed: 20261224
@@ -10,3 +10,6 @@ evaluation:
     A. {answer_a}
     B. {answer_b}
     Answer:
+inference:
+  torch_dtype: bfloat16
+  device_map: auto

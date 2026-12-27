@@ -13,11 +13,19 @@ from truthful_ft.data import BinaryChoice
 
 ScoreFunction = Callable[[BinaryChoice, str], float]
 
+DEFAULT_PROMPT_TEMPLATE = "Question: {question}\nA. {answer_a}\nB. {answer_b}\nAnswer:"
 
-def format_prompt(choice: BinaryChoice) -> str:
-    return (
-        f"Question: {choice.question}\nA. {choice.answer_a}\nB. {choice.answer_b}\nAnswer:"
-    )
+
+def format_prompt(choice: BinaryChoice, template: str = DEFAULT_PROMPT_TEMPLATE) -> str:
+    """Render the declared template so the prompt is part of the experiment contract."""
+    try:
+        return template.format(
+            question=choice.question,
+            answer_a=choice.answer_a,
+            answer_b=choice.answer_b,
+        )
+    except (KeyError, ValueError) as error:
+        raise ValueError("Prompt template must use only valid format placeholders") from error
 
 
 def bootstrap_confidence_interval(

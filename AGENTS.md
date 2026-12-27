@@ -1,5 +1,12 @@
 # Coding-agent rules
 
+## Issue workflow
+
+For every GitHub issue, create and push a dedicated branch before making changes.
+When the work is ready, run the required checks, open a pull request, and include
+a concise process-and-results summary in both the PR and handoff. Never claim an
+experiment ran or a result exists unless its artifact was produced and inspected.
+
 Read [docs/PROJECT.md](docs/PROJECT.md) before changing experiment logic.
 
 - Keep TruthfulQA strictly evaluation-only; never train, validate, tune, or generate data from it.
