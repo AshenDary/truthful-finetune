@@ -19,3 +19,16 @@ jobs:
           python-version: "3.11"
       - run: make setup
       - run: make test lint
+
+  kaggle-env:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install uv
+      - run: uv pip compile requirements-kaggle.txt --python-version 3.13 -o /tmp/lock.txt
+      - run: pip install PyYAML==6.0.5
+      - run: pip install --no-deps -e .
+      - run: python scripts/run_baseline.py --help
