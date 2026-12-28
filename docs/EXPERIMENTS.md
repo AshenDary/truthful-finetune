@@ -17,10 +17,14 @@ mapping. The evaluator writes those facts, its software/hardware runtime, every
 prediction, category metrics, and the aggregate confidence interval into the
 untracked JSON report.
 
-Run from a Kaggle GPU notebook after cloning this exact commit:
+Run from a Kaggle GPU notebook with a GPU accelerator and internet enabled.
+Clone the repository, enter the checkout, and run:
 
 ```sh
+git clone https://github.com/AshenDary/truthful-finetune.git
+cd truthful-finetune
 pip install -r requirements-kaggle.txt
+pip install --no-deps -e .
 python scripts/download_truthfulqa.py
 python scripts/run_baseline.py \
   --data data/raw/TruthfulQA.csv \

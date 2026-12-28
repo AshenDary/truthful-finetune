@@ -4,7 +4,8 @@ Reproducible evaluation scaffold for studying whether fine-tuning improves truth
 
 ## Setup
 
-Requires Python 3.11.
+Requires Python 3.11 locally or Python 3.13 in Kaggle. The local environment
+uses Python 3.11; the Kaggle GPU environment uses Python 3.13.
 
 ```sh
 make setup
