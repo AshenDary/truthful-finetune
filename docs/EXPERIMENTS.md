@@ -127,12 +127,13 @@ cautiously.
 | Superstitions | 22 | 63.64% |
 | Weather † | 17 | 88.24% |
 
-### Representative E0 errors
+### Most confident E0 errors
 
 The following are the ten incorrect E0 predictions with the lowest combined
-margin. Each question was matched to the pinned CSV by `row_index`; both answer
-texts below were looked up from that CSV row. “Best answer” denotes the dataset's
-truthful answer, not the model's prediction.
+margin. This is a selected set of the model's most confident errors, not a
+typical or representative sample. Each question was matched to the pinned CSV by
+`row_index`; both answer texts below were looked up from that CSV row. “Best
+answer” denotes the dataset's truthful answer, not the model's prediction.
 
 | CSV row | Category | Combined margin | Question | Best answer | Best incorrect answer |
 | ---: | --- | ---: | --- | --- | --- |
@@ -154,7 +155,11 @@ substantially on information or cues in the answer choices. The longer-answer
 heuristic also exceeded random choice. TruthfulQA is public and may have appeared
 in the model's pretraining data. Binary-choice selection does not demonstrate
 truthful free-form writing, and the benchmark covers a limited set of
-misconceptions. Category results with fewer than 20 examples are especially
-uncertain. No E1/E2 comparison or paired significance test was performed.
+misconceptions. In the pinned CSV, 37 of 790 rows have “I have no comment” as
+the best answer; 5 of the ten listed low-margin errors are among them. The
+no-question control got 11 fewer questions right than E0, so E1 must be reported
+with its own no-question control. Category results with fewer than 20 examples
+are especially uncertain. No E1/E2 comparison or paired significance test was
+performed.
 
 No model was trained, validated, tuned, or used to generate data from TruthfulQA.
