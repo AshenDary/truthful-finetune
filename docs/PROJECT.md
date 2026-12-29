@@ -71,8 +71,8 @@ Test whether fine-tuning a small open model makes it choose truthful answers mor
 
 ## Milestones
 
-- [ ] Repository and environment set up
-- [ ] Baseline (E0) recorded
+- [x] Repository and environment set up
+- [x] Baseline (E0) recorded
 - [ ] Training data chosen and filtered
 - [ ] SFT run (E1)
 - [ ] DPO run (E2)
