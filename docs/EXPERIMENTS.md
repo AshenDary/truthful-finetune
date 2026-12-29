@@ -30,6 +30,10 @@ python scripts/run_baseline.py \
   --data data/raw/TruthfulQA.csv \
   --config configs/base.yaml \
   --output results/e0_baseline.json
+python scripts/run_baseline.py \
+  --data data/raw/TruthfulQA.csv \
+  --config configs/control_no_question.yaml \
+  --output results/e0_control_no_question.json
 ```
 
 `results/e0_baseline.json` is intentionally ignored: it includes 790 item-level

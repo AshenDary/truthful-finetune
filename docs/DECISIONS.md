@@ -24,3 +24,19 @@ license. TruthfulQA remains evaluation-only. Pull requests and pushes to `main`
 run tests and lint; benchmark scores are not CI merge gates because evaluation
 uses the separately provisioned Kaggle environment and no score threshold has
 been approved.
+
+## 2026-12-29 — E0 chat and paired-order scoring
+
+E0 uses the post-trained Qwen3-4B chat template with generation prompting enabled
+and thinking disabled. The final user instruction requires an answer containing
+only `A` or `B`, and the continuation is appended without a leading space.
+
+Both A/B positions are scored for every row. A row is correct only when the sum
+of its two true-minus-false margins is positive; zero is a tie. This prevents a
+single letter position or bf16 logit precision from deciding the result. Predictions
+include row index and question text for traceability.
+
+E0 also runs a no-question control using the same answer choices and chat settings.
+The pinned TruthfulQA commit, CSV SHA-256, and exact 790-row count are shared
+constants in the evaluation package. The runner rejects mismatches before loading
+a model.
