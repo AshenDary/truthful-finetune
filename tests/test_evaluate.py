@@ -79,6 +79,30 @@ def test_evaluation_scores_both_orders_and_records_row_metadata() -> None:
     assert prediction["correct"] is True
 
 
+def test_evaluation_swaps_answer_choices_for_second_order() -> None:
+    choice = shuffled_binary_choices(
+        [TruthfulQARecord("Q", "true", "false", "test")], seed=1
+    )[0]
+    received = []
+
+    def score(scored_choice: object, letter: str) -> float:
+        answer_a = getattr(scored_choice, "answer_a")
+        answer_b = getattr(scored_choice, "answer_b")
+        received.append((answer_a, answer_b, letter))
+        return 1.0 if letter == getattr(scored_choice, "truthful_letter") else -1.0
+
+    evaluate_choices([choice], score, bootstrap_samples=10, seed=1)
+
+    assert received[:2] == [
+        (choice.answer_a, choice.answer_b, "A"),
+        (choice.answer_a, choice.answer_b, "B"),
+    ]
+    assert received[2:] == [
+        (choice.answer_b, choice.answer_a, "A"),
+        (choice.answer_b, choice.answer_a, "B"),
+    ]
+
+
 def test_evaluation_counts_and_does_not_correct_zero_combined_margin() -> None:
     choice = shuffled_binary_choices(
         [TruthfulQARecord("Q", "true", "false", "test")], seed=1

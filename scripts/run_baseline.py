@@ -100,6 +100,7 @@ def main() -> None:
     args = parser.parse_args()
     config = load_yaml(args.config)
     records = validate_truthfulqa_file(args.data)
+    run_git_metadata = git_metadata()
     try:
         import torch
         import transformers
@@ -155,7 +156,7 @@ def main() -> None:
             "enable_thinking": False,
             "both_order_scoring": True,
         },
-        "git": git_metadata(),
+        "git": run_git_metadata,
         "inference": dict(inference),
         "config_sha256": sha256_file(args.config),
         "runtime": runtime_metadata(torch, transformers),
