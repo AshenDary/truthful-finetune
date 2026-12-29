@@ -22,4 +22,4 @@ for the no-question control.
 
 ## Status
 
-E0 evaluation is implemented. E1 SFT and E2 DPO entry points are deliberate typed stubs. No results have been produced. See [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) for planned reporting.
+E0 baseline and no-question control are recorded: 71.14% and 69.75%, respectively. E1 SFT and E2 DPO entry points remain deliberate typed stubs. See [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md) for provenance, results, and limitations.
