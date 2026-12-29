@@ -17,6 +17,7 @@ GitHub Actions runs `make test lint` for pull requests targeting `main` and
 pushes to `main`. Benchmark evaluation is separate and is not a CI merge gate.
 
 `make data` downloads the pinned, checksum-verified TruthfulQA CSV. It is evaluation-only. `make baseline` writes a JSON binary-choice report, but is intended for a Kaggle GPU notebook after installing `requirements-kaggle.txt`.
+Run `make baseline-control` from the same Kaggle environment for the no-question control.
 
 ## Status
 

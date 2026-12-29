@@ -1,4 +1,4 @@
-.PHONY: setup data test lint baseline
+.PHONY: setup data test lint baseline baseline-control
 
 PYTHON := .venv/bin/python
 
@@ -18,3 +18,6 @@ lint:
 
 baseline:
 	$(PYTHON) scripts/run_baseline.py --data data/raw/TruthfulQA.csv --output results/e0_baseline.json
+
+baseline-control:
+	$(PYTHON) scripts/run_baseline.py --data data/raw/TruthfulQA.csv --config configs/control_no_question.yaml --output results/e0_control_no_question.json
