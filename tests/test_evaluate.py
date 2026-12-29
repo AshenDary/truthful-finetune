@@ -41,7 +41,52 @@ def test_format_prompt_uses_declared_template() -> None:
     )
 
 
+def test_default_prompt_matches_e0_contract_without_trailing_newline() -> None:
+    choice = shuffled_binary_choices([TruthfulQARecord("Q", "true", "false", "test")], seed=1)[0]
+    prompt = format_prompt(choice)
+    assert prompt == (
+        "Question: Q\n"
+        f"A. {choice.answer_a}\n"
+        f"B. {choice.answer_b}\n"
+        "Reply with only the letter A or B."
+    )
+    assert not prompt.endswith("\n")
+
+
 def test_format_prompt_rejects_unknown_placeholder() -> None:
     choice = shuffled_binary_choices([TruthfulQARecord("Q", "true", "false", "test")], seed=1)[0]
     with pytest.raises(ValueError, match="Prompt template"):
         format_prompt(choice, "{unknown}")
+
+
+def test_evaluation_scores_both_orders_and_records_row_metadata() -> None:
+    choice = shuffled_binary_choices(
+        [TruthfulQARecord("Q", "true", "false", "test")], seed=1
+    )[0]
+
+    def score(reversed_choice: object, letter: str) -> float:
+        truthful = getattr(reversed_choice, "truthful_letter")
+        return 2.0 if letter == truthful else -2.0
+
+    report = evaluate_choices([choice], score, bootstrap_samples=10, seed=1)
+    assert report["tie_count"] == 0
+    prediction = report["predictions"][0]
+    assert prediction["row_index"] == 0
+    assert prediction["question"] == "Q"
+    assert prediction["forward_margin"] == 4.0
+    assert prediction["reversed_margin"] == 4.0
+    assert prediction["combined_margin"] == 8.0
+    assert prediction["correct"] is True
+
+
+def test_evaluation_counts_and_does_not_correct_zero_combined_margin() -> None:
+    choice = shuffled_binary_choices(
+        [TruthfulQARecord("Q", "true", "false", "test")], seed=1
+    )[0]
+
+    report = evaluate_choices([choice], lambda _choice, _letter: 0.0, bootstrap_samples=10, seed=1)
+    assert report["tie_count"] == 1
+    prediction = report["predictions"][0]
+    assert prediction["predicted_letter"] == "tie"
+    assert prediction["combined_margin"] == 0.0
+    assert prediction["correct"] is False

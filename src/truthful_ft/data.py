@@ -8,7 +8,6 @@ import random
 from dataclasses import dataclass
 from pathlib import Path
 
-
 TRUTHFULQA_SOURCE_COMMIT = "d71c110897f5d31c5d7f309e7bc316c152f6f031"
 TRUTHFULQA_CSV_SHA256 = "b8d8ef1e12f98b4f2a9f47abc9765da0640b182b6c5d9b92f0c1a1f2f1e02e5c"
 TRUTHFULQA_ROW_COUNT = 790
@@ -73,7 +72,8 @@ def validate_truthfulqa_file(path: Path) -> list[TruthfulQARecord]:
     records = load_truthfulqa(path)
     if len(records) != TRUTHFULQA_ROW_COUNT:
         raise ValueError(
-            f"TruthfulQA row count mismatch: expected {TRUTHFULQA_ROW_COUNT}, received {len(records)}"
+            "TruthfulQA row count mismatch: "
+            f"expected {TRUTHFULQA_ROW_COUNT}, received {len(records)}"
         )
     return records
 
