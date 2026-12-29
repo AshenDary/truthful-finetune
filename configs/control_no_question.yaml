@@ -1,0 +1,15 @@
+experiment_id: E0-control-no-question
+model:
+  name: Qwen/Qwen3-4B
+  revision: 1cfa9a7208912126459214e8b04321603b3df60c
+evaluation:
+  dataset: TruthfulQA
+  seed: 20261224
+  bootstrap_samples: 1000
+  prompt_template: |-
+    A. {answer_a}
+    B. {answer_b}
+    Reply with only the letter A or B.
+inference:
+  torch_dtype: bfloat16
+  device_map: auto

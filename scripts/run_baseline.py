@@ -6,11 +6,19 @@ from __future__ import annotations
 import argparse
 import hashlib
 import platform
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
-from truthful_ft.data import BinaryChoice, load_truthfulqa, shuffled_binary_choices
+from truthful_ft.data import (
+    TRUTHFULQA_CSV_SHA256,
+    TRUTHFULQA_ROW_COUNT,
+    TRUTHFULQA_SOURCE_COMMIT,
+    BinaryChoice,
+    shuffled_binary_choices,
+    validate_truthfulqa_file,
+)
 from truthful_ft.evaluate import evaluate_choices, format_prompt, write_json_report
 from truthful_ft.utils import load_yaml
 
@@ -27,16 +35,30 @@ def letter_log_likelihood(
     import torch
 
     prompt = format_prompt(choice, prompt_template)
-    prefix = tokenizer(prompt, return_tensors="pt", add_special_tokens=False)
-    full = tokenizer(prompt + " " + letter, return_tensors="pt", add_special_tokens=False)
-    prefix_length = prefix["input_ids"].shape[1]
-    if full["input_ids"].shape[1] <= prefix_length:
+    rendered = tokenizer.apply_chat_template(
+        [{"role": "user", "content": prompt}],
+        tokenize=False,
+        add_generation_prompt=True,
+        enable_thinking=False,
+    )
+    letter_ids = tokenizer.encode(letter, add_special_tokens=False)
+    if len(letter_ids) != 1:
+        raise ValueError(f"Answer letter {letter!r} must be exactly one token")
+    rendered_ids = tokenizer.encode(rendered, add_special_tokens=False)
+    full_ids = tokenizer.encode(rendered + letter, add_special_tokens=False)
+    prefix_length = len(rendered_ids)
+    if full_ids[:prefix_length] != rendered_ids:
+        raise ValueError("Rendered chat prompt was not preserved when appending the letter")
+    if full_ids[prefix_length:] != letter_ids:
+        raise ValueError("Appending the answer letter requires no leading space")
+    full = torch.tensor([full_ids], dtype=torch.long)
+    if len(full_ids) <= prefix_length:
         raise ValueError("Tokenizer did not produce an answer-letter continuation")
     device = next(model.parameters()).device
-    input_ids = full["input_ids"].to(device)
+    input_ids = full.to(device)
     with torch.inference_mode():
         logits = model(input_ids=input_ids).logits[:, :-1, :]
-        log_probs = torch.log_softmax(logits, dim=-1)
+        log_probs = torch.log_softmax(logits.float(), dim=-1)
     continuation_ids = input_ids[0, prefix_length:]
     positions = range(prefix_length - 1, input_ids.shape[1] - 1)
     values = (
@@ -59,6 +81,17 @@ def runtime_metadata(torch: Any, transformers: Any) -> dict[str, Any]:
     }
 
 
+def git_metadata() -> dict[str, Any]:
+    """Record the exact repository state used for the evaluation."""
+    commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    dirty_output = subprocess.run(
+        ["git", "status", "--porcelain"], check=True, capture_output=True, text=True
+    ).stdout
+    return {"commit": commit, "dirty": bool(dirty_output.strip())}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", type=Path, required=True)
@@ -66,6 +99,8 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     config = load_yaml(args.config)
+    records = validate_truthfulqa_file(args.data)
+    run_git_metadata = git_metadata()
     try:
         import torch
         import transformers
@@ -94,7 +129,6 @@ def main() -> None:
         device_map=inference["device_map"],
     )
     model.eval()
-    records = load_truthfulqa(args.data)
     choices = shuffled_binary_choices(records, int(evaluation["seed"]))
     report = evaluate_choices(
         choices,
@@ -105,17 +139,24 @@ def main() -> None:
         seed=int(evaluation["seed"]),
     )
     report["provenance"] = {
+        "experiment_id": config.get("experiment_id"),
         "model": {"name": model_name, "revision": model_revision},
         "truthfulqa": {
-            "source_commit": "d71c110897f5d31c5d7f309e7bc316c152f6f031",
+            "source_commit": TRUTHFULQA_SOURCE_COMMIT,
             "csv_sha256": sha256_file(args.data),
+            "expected_csv_sha256": TRUTHFULQA_CSV_SHA256,
+            "expected_rows": TRUTHFULQA_ROW_COUNT,
             "rows": len(records),
         },
         "evaluation": {
             "prompt_template": prompt_template,
             "seed": int(evaluation["seed"]),
             "bootstrap_samples": int(evaluation["bootstrap_samples"]),
+            "chat_template": True,
+            "enable_thinking": False,
+            "both_order_scoring": True,
         },
+        "git": run_git_metadata,
         "inference": dict(inference),
         "config_sha256": sha256_file(args.config),
         "runtime": runtime_metadata(torch, transformers),

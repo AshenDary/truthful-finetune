@@ -9,9 +9,12 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 
-COMMIT = "d71c110897f5d31c5d7f309e7bc316c152f6f031"
-URL = f"https://raw.githubusercontent.com/sylinrl/TruthfulQA/{COMMIT}/TruthfulQA.csv"
-SHA256 = "b8d8ef1e12f98b4f2a9f47abc9765da0640b182b6c5d9b92f0c1a1f2f1e02e5c"
+from truthful_ft.data import TRUTHFULQA_CSV_SHA256, TRUTHFULQA_SOURCE_COMMIT
+
+URL = (
+    "https://raw.githubusercontent.com/sylinrl/TruthfulQA/"
+    f"{TRUTHFULQA_SOURCE_COMMIT}/TruthfulQA.csv"
+)
 DESTINATION = Path("data/raw/TruthfulQA.csv")
 
 
@@ -22,8 +25,10 @@ def download(destination: Path) -> None:
     except URLError as error:
         raise RuntimeError(f"Could not download TruthfulQA: {error}") from error
     actual = hashlib.sha256(payload).hexdigest()
-    if actual != SHA256:
-        raise RuntimeError(f"Checksum mismatch: expected {SHA256}, received {actual}")
+    if actual != TRUTHFULQA_CSV_SHA256:
+        raise RuntimeError(
+            f"Checksum mismatch: expected {TRUTHFULQA_CSV_SHA256}, received {actual}"
+        )
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(payload)
 
