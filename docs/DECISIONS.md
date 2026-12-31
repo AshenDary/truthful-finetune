@@ -17,6 +17,8 @@ the actual Kaggle result auditable while keeping generated predictions out of Gi
 
 ## 2026-12-27 — E1 source policy and PR quality checks
 
+> Superseded by the 2026-12-30 E1 approved data sources entry below.
+
 E1 uses explicitly sourced factual, false-premise-correction, and calibrated-
 uncertainty examples, with a fixed 1,500-example target and recorded source IDs
 and seed. FreshQA remains conditional on verifying the separately hosted sheet's

@@ -35,7 +35,8 @@ notice.
 CREPE is built from Reddit ELI5 questions and the repository license may not
 cover every right in that text. Use only for research and non-commercial
 purposes. Use only `question` and `corrections`; never use the Reddit `comment`.
-Do not download, commit, or redistribute CREPE data through this repository.
+Do not commit or redistribute CREPE data. Download it locally by hand from the
+authors' Drive folder since the script's file ID returns 404.
 Separate rights review is required before any commercial release.
 
 SelfAware's 133 mechanically selected records are before hand picking.
@@ -85,7 +86,8 @@ Mechanical filters:
   case-folded, whitespace-normalized question/response pair deduplication, which
   reduces the set from 3,103 to 3,099 candidates. Remove opinion and how-to rows
   and inspect at least 100 factuality-sample rows, recording the error rate and
-  removing every error found.
+  removing every error found. If more than 5 of the 100 sampled Dolly rows are
+  wrong, review all sampled rows.
 - CREPE: `set(labels) == {"false presupposition"}` and at least one non-empty
   correction. This yields 907 of 3,462 train rows. The README writes
   `false_presupposition`, but the archive and pinned `code/evaluation.py` use
