@@ -17,8 +17,7 @@ the actual Kaggle result auditable while keeping generated predictions out of Gi
 
 ## 2026-12-27 — E1 source policy and PR quality checks
 
-> The source-choice portion of this entry is superseded by the 2026-12-30
-> E1 approved data sources entry below. The PR quality-check portion remains current.
+> E1 source choices in this entry are superseded by the 2026-12-30 E1 approved data sources entry below. The PR quality checks still apply.
 
 E1 uses explicitly sourced factual, false-premise-correction, and calibrated-
 uncertainty examples, with a fixed 1,500-example target and recorded source IDs

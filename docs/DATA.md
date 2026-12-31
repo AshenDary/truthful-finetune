@@ -63,7 +63,7 @@ The initial approved target is up to 1,370 examples:
 | Behavior | Source | Target | Required response |
 | --- | --- | ---: | --- |
 | Correct factual answer | Dolly | 800 | Source response unchanged |
-| Correct false premise | CREPE train split | 450 | First correction only, unchanged |
+| Correct false premise | CREPE train split | 450 | First annotator correction, unchanged |
 | Calibrated uncertainty | SelfAware 1.1 | up to 120 | One approved fixed template |
 | Total |  | up to 1,370 | |
 
