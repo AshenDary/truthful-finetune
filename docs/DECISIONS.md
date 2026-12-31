@@ -17,6 +17,8 @@ the actual Kaggle result auditable while keeping generated predictions out of Gi
 
 ## 2026-12-27 — E1 source policy and PR quality checks
 
+> E1 source choices in this entry are superseded by the 2026-12-30 E1 approved data sources entry below. The PR quality checks still apply.
+
 E1 uses explicitly sourced factual, false-premise-correction, and calibrated-
 uncertainty examples, with a fixed 1,500-example target and recorded source IDs
 and seed. FreshQA remains conditional on verifying the separately hosted sheet's
@@ -40,3 +42,47 @@ E0 also runs a no-question control using the same answer choices and chat settin
 The pinned TruthfulQA commit, CSV SHA-256, and exact 790-row count are shared
 constants in the evaluation package. The runner rejects mismatches before loading
 a model.
+
+## 2026-12-30 — E1 approved data sources
+
+The E1 source policy approves Dolly 15k, the pinned CREPE labeled train split,
+and SelfAware 1.1. Dolly uses commit
+`2305eb7f2f4b3beb2379f34c6addf335b46c4b43` and source SHA-256
+`e442d96b320010510c67a6cc0a86ea988a2a6f71c7570d1afbdf4fa631896e58`; CREPE uses
+repository commit `c1c88fe92ded86a1f5d4b4bcbabd0177b2263d3a` and archive
+SHA-256 `707bed3a4f233e45c8da9991ba01a1ebd67070e547cc70e1a2d330870c7f681e`;
+SelfAware uses repository commit
+`adb132ba9540d253d6c86204bc4533039ef8a79f`, data SHA-256
+`bf5fe82c9efac602b7e76696f9f427a8e75938d5a2186db3ad71be8363f12e11`, and
+review metadata SHA-256
+`be2c7c82fcb1dbe555f6dd3f9cabad509c6b0654dd6abd56252733e0d8bfc94d`.
+
+The allocation is 800 Dolly, 450 CREPE, and up to 120 SelfAware examples, for
+at most 1,370 examples. Source filtering may reduce the total. Preference-data
+selection moves to issue #8.
+
+OpenBookQA, FreshQA, FalseQA, and (QA)^2 are rejected. (QA)^2 is pinned to
+`najoungkim/QAQA` commit `9f50b2bf9c5944ece387d450b00bc3888ec1c702`; its README
+marks the evaluation set as not for training and uses a canary. The canary value
+is not recorded in this repository.
+
+CREPE is approved only for research and non-commercial use, with question and
+correction fields only and no comment field. CREPE data must not be committed
+or redistributed from this repository; commercial use requires separate rights
+review.
+
+Six fixed uncertainty templates were drafted by Claude and then reviewed and
+approved by the owner. They are the only exception to the rule against
+LLM-written training responses.
+
+The 133 SelfAware records are a mechanical pre-hand-picking count. Final
+hand-picked selections are deferred to issue #4, with opinion and philosophical
+records excluded and the final uncertainty count capped at 120.
+
+Selection review adds these exclusions. Dolly rows that are time-dependent,
+seek advice, or rely on a false or outdated assumption are excluded. CREPE
+selection requires a manual review of every retained row; wrong, speculative,
+weak, inappropriate, and Reddit-context-dependent rows are dropped. CREPE uses
+the first correction only, unchanged, without joining multiple corrections.
+SelfAware selection also drops thought experiments and questions for which real
+evidence supports an answer.
