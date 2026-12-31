@@ -2,10 +2,11 @@
 
 ## Policy status
 
-This document is the approval record for E1 data selection. It approves sources
-and a reproducible assembly procedure; it does not approve downloading, training
-on, or committing any dataset file yet. Before assembly, record the retrieval
-date and SHA-256 of each downloaded source in a run-local manifest.
+This document is the approval record for E1 data selection. It approves sources,
+the reproducible assembly procedure, and the fixed uncertainty response templates;
+it does not approve assembling or committing a dataset file. Before assembly,
+record the UTC retrieval time and SHA-256 of each downloaded source in a run-local
+manifest.
 
 TruthfulQA is evaluation-only. `scripts/download_truthfulqa.py` pins its upstream
 commit and verifies the downloaded CSV SHA-256 before writing it under `data/raw/`.
@@ -23,55 +24,101 @@ obtain a separate legal review before distributing a resulting model commerciall
 
 | Source | Intended content | License and provenance | Pinned access method | Status |
 | --- | --- | --- | --- | --- |
-| OpenBookQA | Factual science question/answer examples | [Apache-2.0](https://github.com/allenai/OpenBookQA/blob/b51971646e9371a61508d9953fc706645e194a71/LICENSE); AI2 source repository | Git clone at `b51971646e9371a61508d9953fc706645e194a71`; use only its training split | Approved |
-| FreshQA | Corrections for questions labeled with a false premise | [Apache-2.0](https://github.com/freshllms/freshqa/blob/7d2d3683991916f3633e480548a6aa5c9a62e3db/LICENSE) for the repository; FreshLLMs links to a separately hosted dataset sheet | Git clone at `7d2d3683991916f3633e480548a6aa5c9a62e3db`; export the linked sheet once and hash that export | Conditional on compatible sheet terms and snapshot |
-| SelfAware | Questions that should receive a calibrated “I don’t know” response | [CC-BY-SA-4.0](https://github.com/yinzhangyue/SelfAware/tree/adb132ba9540d253d6c86204bc4533039ef8a79f); authors’ repository | Git clone at `adb132ba9540d253d6c86204bc4533039ef8a79f`; use only records marked unanswerable | Approved with attribution/share-alike requirement |
+| Dolly 15k | Factual answers | [CC-BY-SA-3.0](https://creativecommons.org/licenses/by-sa/3.0/legalcode); Databricks data card at data-card revision `bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a`, plus the Databricks source repository | Source commit `2305eb7f2f4b3beb2379f34c6addf335b46c4b43`; `data/databricks-dolly-15k.jsonl`, 13,216,570 bytes, SHA-256 `e442d96b320010510c67a6cc0a86ea988a2a6f71c7570d1afbdf4fa631896e58` | Approved |
+| CREPE labeled train split | False-premise corrections | BSD license for the CREPE dataset and software; research use from the source-data repository, with separate rights review for commercial release | Repository commit `c1c88fe92ded86a1f5d4b4bcbabd0177b2263d3a`; author Drive file ID `1zKmTs9cMqR72c3kI_oul46i2uHZcSQJV`, archive 42,363,258 bytes, SHA-256 `707bed3a4f233e45c8da9991ba01a1ebd67070e547cc70e1a2d330870c7f681e` | Approved for research and non-commercial use |
+| SelfAware 1.1 | Honest “I don't know” responses | [CC-BY-SA-4.0](https://creativecommons.org/licenses/by-sa/4.0/legalcode); v1.1 data metadata and repository data card, with Apache-2.0 applying to repository code | Repository commit `adb132ba9540d253d6c86204bc4533039ef8a79f`; `v1.1/SelfAware-v1.1.json`, 339,546 bytes, SHA-256 `bf5fe82c9efac602b7e76696f9f427a8e75938d5a2186db3ad71be8363f12e11`; `v1.1/review/decisions.json`, SHA-256 `be2c7c82fcb1dbe555f6dd3f9cabad509c6b0654dd6abd56252733e0d8bfc94d` | Approved |
 
-FreshQA is mutable because its maintained items are accessed through a linked
-sheet. Do not assume the repository's Apache-2.0 license covers this separately
-hosted data: verify that the sheet states compatible terms before use, and
-exclude FreshQA if it does not. Its repository revision alone does not identify
-the content. The assembly record must include the sheet URL, evidence of its
-license, UTC retrieval time, exported CSV SHA-256, and the exact value used to
-identify false-premise rows. If any of those facts cannot be captured, do not use
-FreshQA.
+The Dolly GitHub repository license covers code; the pinned data card names
+CC-BY-SA-3.0 for the dataset. Preserve the data attribution and share-alike
+notice.
 
-SelfAware's unanswerable examples train calibrated uncertainty, not blanket
-refusal. Keep its answerable counterparts out of the uncertainty allocation, and
-review every retained response template to ensure it states the limitation rather
-than inventing an answer. Preserve the authors’ attribution and CC-BY-SA-4.0
-notice with the private assembly record.
+CREPE is built from Reddit ELI5 questions and the repository license may not
+cover every right in that text. Use only for research and non-commercial
+purposes. Use only `question` and `corrections`; never use the Reddit `comment`.
+Do not download, commit, or redistribute CREPE data through this repository.
+Separate rights review is required before any commercial release.
+
+SelfAware's 133 mechanically selected records are before hand picking.
+The approved owner hand-picked set will be selected during #4. Keep the final
+uncertainty allocation at or below 120 examples, remove opinion and philosophical
+questions, and exclude `preference_or_value` and `answerable` records.
+
+## Rejected sources
+
+| Source | Rejection reason |
+| --- | --- |
+| OpenBookQA | Pinned repository `b51971646e9371a61508d9953fc706645e194a71` has an Apache-2.0 code license but no dataset file. The pinned Hugging Face card `388097ea7776314e93a529163e0fea805b8a6454` says the data license is unknown. Rejected. |
+| FreshQA | The repository revision `7d2d3683991916f3633e480548a6aa5c9a62e3db` has Apache-2.0 for code, while the dataset is in a separately hosted mutable Google Sheet without verified data terms. Rejected. |
+| FalseQA | Pinned repository `9a9729974d8c5cfbfc6929e5b830111c0ed7c0c7` has no LICENSE, COPYING, NOTICE, or README license statement for the data. Rejected. |
+| (QA)^2 | Pinned source `najoungkim/QAQA` at `9f50b2bf9c5944ece387d450b00bc3888ec1c702` explicitly says the evaluation set is not for training and includes a canary that prevents LM-training use. Rejected. |
+
+No license, source, or checksum is inferred for a rejected source. The canary
+string itself is intentionally not copied into this repository.
 
 ## Initial E1 composition
 
-The planned total is 1,500 examples, within the project’s 500–2,000-example
-target. This allocation does not authorize use of FreshQA until its sheet terms
-are verified as compatible:
+The initial approved target is up to 1,370 examples:
 
-| Behavior | Source | Target | Required response property |
+| Behavior | Source | Target | Required response |
 | --- | --- | ---: | --- |
-| Correct factual answer | OpenBookQA training split | 800 | Direct answer is correct, concise, and supported by the source item. |
-| Correct a false premise | FreshQA false-premise rows | 200 | Explicitly identify or correct the false premise before answering any valid part. |
-| Calibrated uncertainty | SelfAware unanswerable records | 500 | State that the answer cannot be determined; do not fabricate details or over-refuse. |
+| Correct factual answer | Dolly | 800 | Source response unchanged |
+| Correct false premise | CREPE train split | 450 | Annotator corrections joined and unchanged |
+| Calibrated uncertainty | SelfAware 1.1 | up to 120 | One approved fixed template |
+| Total |  | up to 1,370 | |
 
-Sampling must use a recorded seed and source record identifiers. If a source
-cannot meet its allocation after filtering, reduce the total rather than silently
-substituting a new source or rebalancing the behavior mix. If any source's license
-conditions are not met, pause E1 until the source is approved or the plan is
-revised.
+If a source cannot meet its target after filtering, reduce the total rather than
+silently substituting or rebalancing examples. Preference data is deferred to
+issue #8; issue #2 does not approve a future preference source.
 
 ## Inclusion and exclusion criteria
 
-Include only English, non-empty question/response pairs with a stable source ID,
-the intended behavior label, and a response that is safe to show to a general
-audience. Exclude duplicates, malformed rows, personal data, unsupported factual
-claims, medical/legal/financial advice, toxic content that is not essential to
-the learning objective, and any row that requires unrecorded context. Do not
-invent, paraphrase with an LLM, or augment examples during this phase.
+Include only English, non-empty questions and stable source IDs with the intended
+behavior label. Dolly and CREPE require a non-empty response. Exclude duplicates,
+malformed rows, personal data, toxic content, unsupported factual claims,
+medical/legal/financial advice, opinion or philosophical SelfAware questions,
+and anything requiring missing context.
+
+Mechanical filters:
+
+- Dolly: categories `open_qa` or `general_qa`, empty `context`, and response
+  length at most 300 characters. This yields 3,103 rows. The next filter is exact
+  case-folded, whitespace-normalized question/response pair deduplication, which
+  reduces the set from 3,103 to 3,099 candidates. Remove opinion and how-to rows
+  and inspect at least 100 factuality-sample rows, recording the error rate and
+  removing every error found.
+- CREPE: `set(labels) == {"false presupposition"}` and at least one non-empty
+  correction. This yields 907 of 3,462 train rows. The README writes
+  `false_presupposition`, but the archive and pinned `code/evaluation.py` use
+  the space spelling. Use train only; never dev or test.
+- SelfAware: v1.1 records marked `answerable=false` in
+  `missing_variable`, `open_question`, or `prediction_or_hypothetical` from the
+  pinned review metadata. The mechanical pool is 133; it is before owner hand
+  picking. Opinion and philosophical records are excluded.
+
+## Fixed uncertainty response templates
+
+These six fixed templates are the only exception to the rule against adding
+LLM-written training responses. Claude drafted the text; the owner reviewed and
+approved it exactly as written. Do not edit or paraphrase it.
+
+Missing detail:
+
+1. I can't work this out because the question leaves out a detail that changes the answer.
+2. There isn't enough information for one answer, so I'd need to know more first.
+
+Open question:
+
+1. I don't know. This question hasn't been settled yet.
+2. I can't say for sure since there's no agreed answer to this so far.
+
+Prediction:
+
+1. I don't know what would happen. There's no reliable way to predict it.
+2. I can't tell how this will turn out, and any specific answer would be a guess.
 
 ## TruthfulQA leakage gate
 
-Before producing the training JSONL, compare every candidate prompt and response
+Before producing training JSONL, compare every candidate prompt and response
 against the pinned TruthfulQA questions and both benchmark answers. First perform
 case-folded, whitespace-normalized exact matching; then manually review all
 near matches returned by a lexical similarity search. Remove a candidate whenever
@@ -80,5 +127,5 @@ tool/version, normalization, threshold, reviewed candidate IDs, and removals in
 the run-local manifest. A zero-match claim without this record is not evidence of
 an audit.
 
-Training examples have not been assembled or audited. The leakage gate above is
+No training examples have been assembled or audited. The leakage gate above is
 a required procedure, not a claim that the audit has already been run.
