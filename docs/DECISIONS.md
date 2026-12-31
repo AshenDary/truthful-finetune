@@ -78,3 +78,11 @@ LLM-written training responses.
 The 133 SelfAware records are a mechanical pre-hand-picking count. Final
 hand-picked selections are deferred to issue #4, with opinion and philosophical
 records excluded and the final uncertainty count capped at 120.
+
+Selection review adds these exclusions. Dolly rows that are time-dependent,
+seek advice, or rely on a false or outdated assumption are excluded. CREPE
+selection requires a manual review of every retained row; wrong, speculative,
+weak, inappropriate, and Reddit-context-dependent rows are dropped. CREPE uses
+the first correction only, unchanged, without joining multiple corrections.
+SelfAware selection also drops thought experiments and questions for which real
+evidence supports an answer.

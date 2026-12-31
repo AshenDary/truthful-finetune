@@ -87,15 +87,20 @@ Mechanical filters:
   reduces the set from 3,103 to 3,099 candidates. Remove opinion and how-to rows
   and inspect at least 100 factuality-sample rows, recording the error rate and
   removing every error found. If more than 5 of the 100 sampled Dolly rows are
-  wrong, review all sampled rows.
+  wrong, review all sampled rows. Also drop time-dependent rows, advice rows,
+  and questions built on a false or outdated assumption.
 - CREPE: `set(labels) == {"false presupposition"}` and at least one non-empty
   correction. This yields 907 of 3,462 train rows. The README writes
   `false_presupposition`, but the archive and pinned `code/evaluation.py` use
-  the space spelling. Use train only; never dev or test.
+  the space spelling. Use train only; never dev or test. Hand check every
+  selected row before use. Drop wrong, speculative, weak, or inappropriate
+  rows and rows that require the Reddit post to make sense. Use only the first
+  correction, unchanged, and do not join corrections.
 - SelfAware: v1.1 records marked `answerable=false` in
   `missing_variable`, `open_question`, or `prediction_or_hypothetical` from the
   pinned review metadata. The mechanical pool is 133; it is before owner hand
-  picking. Opinion and philosophical records are excluded.
+  picking. Opinion and philosophical records are excluded. Also drop thought
+  experiments and questions where real evidence supports an answer.
 
 ## Fixed uncertainty response templates
 
