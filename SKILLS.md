@@ -139,3 +139,19 @@ Use when beginning an evaluation or after a score has been observed.
   Clearly identify any run that cannot be compared directly.
 - Review code and config changes for unintended prompt or scoring differences
   before launching a comparison.
+
+### 10. Pair controls with primary runs
+
+Use when planning an experiment whose score may come from answer-choice cues or
+other non-target signals.
+
+- Define the control before running the primary experiment. For the no-question
+  control, remove only the question while keeping the choices, instruction,
+  model, seed, chat settings, and scoring method matched.
+- Store the control as its own run with complete provenance and predictions;
+  do not treat a control score as interchangeable with the primary score.
+- Report the primary and control outcomes together, including ties and
+  uncertainty, and state how close they are in both accuracy and number of
+  questions answered correctly.
+- If a control is missing or differs in relevant settings, mark the comparison
+  incomplete instead of implying a controlled result.
