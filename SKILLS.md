@@ -155,3 +155,21 @@ other non-target signals.
   questions answered correctly.
 - If a control is missing or differs in relevant settings, mark the comparison
   incomplete instead of implying a controlled result.
+
+### 11. Make data assembly auditable
+
+Use when turning approved source candidates into a training set.
+
+- Build only after the policy and required human selections are approved. Keep
+  source extraction, mechanical filtering, manual review, and final sampling as
+  distinguishable steps.
+- Record each source revision and file checksum, retrieval details, filter
+  version, random seed, candidate/retained counts, and stable source IDs in a
+  run-local manifest.
+- Record manual inclusion or rejection decisions with source IDs and short
+  reasons. For Dolly, use its pinned-file line number; for CREPE, preserve the
+  source row ID and selected first correction; for SelfAware, preserve its
+  question ID and approved fixed-template choice.
+- Recompute and verify manifest counts against the assembled file before
+  training. Keep the dataset and manifest out of Git if they contain source
+  records or other non-public run artifacts.
