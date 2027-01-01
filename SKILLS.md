@@ -191,3 +191,19 @@ Use when implementing, smoke-testing, or running SFT or preference training.
 - Capture the exact training data hash, model/adapter lineage, seed, optimizer
   and schedule, validation source, and checkpoint-selection rule in run
   provenance.
+
+### 13. Gate DPO on reviewed E1 evidence
+
+Use when considering or preparing the E2 preference-optimization stage.
+
+- Do not begin preference-data selection or DPO training until E1 results have
+  been reviewed and the owner decides that DPO is justified. Keep source choice
+  and provenance approval in issue #8.
+- Verify the preference source's license, revision, access method, intended use,
+  pair construction, and stable IDs. Apply the approved leakage gate before
+  producing preference pairs; do not derive pairs from TruthfulQA or its errors.
+- Start E2 from the reviewed E1 model/adapter lineage and record the exact parent
+  checkpoint, preference data hash, seed, and DPO configuration.
+- Compare E2 with both E0 and E1 under the frozen evaluation contract. Report
+  regressions, controls, uncertainty, and the release go/no-go decision rather
+  than treating a score increase alone as sufficient evidence.
