@@ -125,3 +125,17 @@ Use when recording an experiment or preparing a model card/release.
 - Keep datasets, checkpoints, weights, generated results, and secrets out of
   version control. A release must retain applicable dataset attribution and
   license notices and must state CREPE's research/non-commercial restriction.
+
+### 9. Freeze evaluation definitions
+
+Use when beginning an evaluation or after a score has been observed.
+
+- Treat the committed prompt, chat-template options, answer ordering, scoring
+  rule, seed, and inference settings as one evaluation contract.
+- Once a score is observed, do not change that contract to improve the result.
+  If a defect requires a correction, document it and run it as a distinct
+  protocol version rather than silently replacing the prior result.
+- Keep baseline and fine-tuned comparisons on the same evaluation contract.
+  Clearly identify any run that cannot be compared directly.
+- Review code and config changes for unintended prompt or scoring differences
+  before launching a comparison.
