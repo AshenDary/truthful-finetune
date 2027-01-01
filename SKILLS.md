@@ -173,3 +173,21 @@ Use when turning approved source candidates into a training set.
 - Recompute and verify manifest counts against the assembled file before
   training. Keep the dataset and manifest out of Git if they contain source
   records or other non-public run artifacts.
+
+### 12. Keep training validation separate
+
+Use when implementing, smoke-testing, or running SFT or preference training.
+
+- Train only on the approved, assembled sources. Do not use TruthfulQA for
+  training, validation, early stopping, checkpoint selection, or hyperparameter
+  decisions.
+- Use a separately approved non-benchmark validation set for training
+  diagnostics and checkpoint decisions. If none is defined, do not substitute
+  TruthfulQA; report the limitation and follow the project's next-step approval
+  process.
+- Use synthetic or explicitly non-benchmark fixtures for pipeline smoke tests.
+  Do not tune test behavior against benchmark questions, categories, or past
+  benchmark errors.
+- Capture the exact training data hash, model/adapter lineage, seed, optimizer
+  and schedule, validation source, and checkpoint-selection rule in run
+  provenance.
