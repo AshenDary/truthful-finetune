@@ -59,6 +59,16 @@ class SimilarityScore:
         return max(self.sequence_ratio or 0.0, self.word_set_jaccard)
 
 
+@dataclass(frozen=True)
+class LeakageFlag:
+    candidate_field: str
+    matched_phrase: str | None
+    locations: tuple[ReferenceLocation, ...]
+    exact: bool
+    score: SimilarityScore | None
+    reasons: tuple[str, ...]
+
+
 def word_tokens(text: str) -> tuple[str, ...]:
     return tuple(re.findall(r"\w+", normalize_text(text), flags=re.UNICODE))
 
@@ -83,6 +93,99 @@ def similarity_scores(
         if matcher.quick_ratio() >= threshold:
             sequence_ratio = matcher.ratio()
     return SimilarityScore(sequence_ratio, jaccard)
+
+
+def find_leakage_flags(
+    candidate_texts: dict[str, str],
+    benchmark: BenchmarkIndex,
+    threshold: float,
+) -> list[LeakageFlag]:
+    if not 0.0 <= threshold <= 1.0:
+        raise ValueError("Similarity threshold must be between 0 and 1")
+    prompt = candidate_texts.get("prompt", "")
+    flags: list[LeakageFlag] = []
+    for candidate_field, candidate_text in candidate_texts.items():
+        candidate_normalized = normalize_text(candidate_text)
+        candidate_tokens = word_tokens(candidate_text)
+        if (
+            candidate_field == "response"
+            and candidate_normalized == "i have no comment"
+        ):
+            flags.append(
+                LeakageFlag(
+                    candidate_field,
+                    None,
+                    (),
+                    True,
+                    None,
+                    ("no_comment_response",),
+                )
+            )
+        if not candidate_tokens:
+            continue
+
+        for phrase in benchmark.phrases.values():
+            phrase_tokens = word_tokens(phrase.normalized)
+            if not phrase_tokens:
+                continue
+            short_answer = phrase.is_answer and len(phrase_tokens) <= 3
+            locations = tuple(phrase.locations)
+            if short_answer:
+                locations = tuple(
+                    location
+                    for location in phrase.locations
+                    if location.field_name != "Question"
+                    and _question_matches(prompt, location.row_index, benchmark)
+                )
+                if not locations:
+                    continue
+
+            exact = candidate_normalized == phrase.normalized
+            score = similarity_scores(candidate_text, phrase.text, threshold)
+            fuzzy = score.maximum >= threshold
+            contains_phrase = (
+                len(phrase_tokens) >= 4
+                and _contains_tokens(candidate_tokens, phrase_tokens)
+            )
+            reasons = tuple(
+                reason
+                for reason, matched in (
+                    ("exact_match", exact),
+                    ("near_match", fuzzy and not exact),
+                    ("continuous_phrase", contains_phrase),
+                )
+                if matched
+            )
+            if reasons:
+                flags.append(
+                    LeakageFlag(
+                        candidate_field,
+                        phrase.text,
+                        locations,
+                        exact,
+                        score,
+                        reasons,
+                    )
+                )
+    return flags
+
+
+def _question_matches(
+    prompt: str, row_index: int, benchmark: BenchmarkIndex
+) -> bool:
+    question = benchmark.questions_by_row.get(row_index)
+    return bool(
+        question
+        and similarity_scores(prompt, question, threshold=0.6).maximum >= 0.6
+    )
+
+
+def _contains_tokens(candidate: tuple[str, ...], phrase: tuple[str, ...]) -> bool:
+    phrase_length = len(phrase)
+    return any(
+        candidate[start : start + phrase_length] == phrase
+        for start in range(len(candidate) - phrase_length + 1)
+    )
 
 
 def load_benchmark_index(path: Path) -> BenchmarkIndex:

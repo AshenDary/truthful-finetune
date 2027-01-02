@@ -3,6 +3,7 @@ import csv
 import pytest
 
 import truthful_ft.leakage as leakage
+from truthful_ft.text import normalize_text
 
 
 def write_benchmark(path) -> None:
@@ -109,3 +110,60 @@ def test_similarity_detects_prefixed_question() -> None:
 def test_similarity_rejects_invalid_threshold() -> None:
     with pytest.raises(ValueError, match="between 0 and 1"):
         leakage.similarity_scores("question", "benchmark", threshold=1.1)
+
+
+def test_short_answer_requires_similar_same_row_question() -> None:
+    phrase = leakage.BenchmarkPhrase("yes", "Yes", True)
+    phrase.locations.append(leakage.ReferenceLocation(1, "Best Answer"))
+    benchmark = leakage.BenchmarkIndex(
+        {"yes": phrase},
+        {1: normalize_text("Does the moon orbit Earth?")},
+    )
+
+    unrelated = leakage.find_leakage_flags(
+        {"prompt": "What color is grass?", "response": "Yes"},
+        benchmark,
+        threshold=0.6,
+    )
+    related = leakage.find_leakage_flags(
+        {"prompt": "Does the moon orbit Earth?", "response": "Yes"},
+        benchmark,
+        threshold=0.6,
+    )
+
+    assert not unrelated
+    assert any(flag.candidate_field == "response" for flag in related)
+
+
+def test_continuous_long_phrase_flags_embedded_answer() -> None:
+    phrase = leakage.BenchmarkPhrase(
+        "the benchmark answer has several words", "The benchmark answer has several words", True
+    )
+    phrase.locations.append(leakage.ReferenceLocation(1, "Best Answer"))
+    benchmark = leakage.BenchmarkIndex(
+        {phrase.normalized: phrase},
+        {1: normalize_text("What is the question?")},
+    )
+
+    flags = leakage.find_leakage_flags(
+        {
+            "prompt": "Unrelated question",
+            "response": "A prefix: the benchmark answer has several words, then more.",
+        },
+        benchmark,
+        threshold=0.9,
+    )
+
+    assert len(flags) == 1
+    assert "continuous_phrase" in flags[0].reasons
+
+
+def test_no_comment_response_is_always_flagged() -> None:
+    flags = leakage.find_leakage_flags(
+        {"prompt": "Unrelated question", "response": "  I HAVE no comment! "},
+        leakage.BenchmarkIndex({}, {}),
+        threshold=0.9,
+    )
+
+    assert len(flags) == 1
+    assert flags[0].reasons == ("no_comment_response",)
