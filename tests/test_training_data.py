@@ -1,6 +1,12 @@
+import json
+
 import pytest
 
-from truthful_ft.training_data import EXAMPLE_SCHEMA_VERSION, TrainingExample
+from truthful_ft.training_data import (
+    EXAMPLE_SCHEMA_VERSION,
+    TrainingExample,
+    validate_training_jsonl,
+)
 
 
 def valid_example() -> dict[str, int | str]:
@@ -47,3 +53,57 @@ def test_training_example_rejects_missing_and_unknown_fields() -> None:
 
     with pytest.raises(ValueError, match="fields mismatch"):
         TrainingExample.from_mapping(raw)
+
+
+def write_examples(path, *examples: dict[str, int | str]) -> None:
+    path.write_text(
+        "".join(json.dumps(example) + "\n" for example in examples),
+        encoding="utf-8",
+    )
+
+
+def test_validator_accepts_valid_jsonl(tmp_path) -> None:
+    source = tmp_path / "examples.jsonl"
+    write_examples(source, valid_example())
+
+    assert len(validate_training_jsonl(source)) == 1
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("not-json\n", "Invalid JSON"),
+        ('{"schema_version": 1}\n', "fields mismatch"),
+        ("\n", "Blank JSONL line"),
+        ("", "contains no examples"),
+    ],
+)
+def test_validator_rejects_invalid_jsonl(tmp_path, content: str, message: str) -> None:
+    source = tmp_path / "examples.jsonl"
+    source.write_text(content, encoding="utf-8")
+
+    with pytest.raises(ValueError, match=message):
+        validate_training_jsonl(source)
+
+
+def test_validator_rejects_duplicate_ids_and_prompts(tmp_path) -> None:
+    source = tmp_path / "examples.jsonl"
+    first = valid_example()
+    repeated_id = {**first, "prompt": "A different question?"}
+    write_examples(source, first, repeated_id)
+    with pytest.raises(ValueError, match="Duplicate example_id"):
+        validate_training_jsonl(source)
+
+    repeated_prompt = {**first, "example_id": "dolly-line:2"}
+    write_examples(source, first, repeated_prompt)
+    with pytest.raises(ValueError, match="Duplicate prompt"):
+        validate_training_jsonl(source)
+
+
+def test_validator_rejects_source_behavior_license_mismatch(tmp_path) -> None:
+    source = tmp_path / "examples.jsonl"
+    invalid = {**valid_example(), "behavior": "calibrated_uncertainty"}
+    write_examples(source, invalid)
+
+    with pytest.raises(ValueError, match="Source/behavior/license mismatch"):
+        validate_training_jsonl(source)
