@@ -86,3 +86,21 @@ weak, inappropriate, and Reddit-context-dependent rows are dropped. CREPE uses
 the first correction only, unchanged, without joining multiple corrections.
 SelfAware selection also drops thought experiments and questions for which real
 evidence supports an answer.
+
+## 2026-12-30 — Issue #3 calibration pools
+
+For leakage-threshold calibration only, build temporary in-memory source pools
+with the mechanical Dolly, CREPE, and SelfAware filters recorded in `DATA.md`.
+Require exact counts of 3,099, 907, and 133 after verifying the pinned source
+checksums; stop before matching if any count differs. This calibration is not
+the E1 dataset and does not authorize training, hand selection, or template
+assignment.
+
+## 2026-12-30 — Issue #3 leakage decisions
+
+Select threshold 0.6 for the final audit. The bulk command marked 343 candidate
+rows for removal (338 Dolly, 3 CREPE, and 2 SelfAware; 671 evidence matches),
+without individual review. Those rows must be absent from any final audit input.
+When a response exactly matches one of the six approved uncertainty templates,
+skip response matching but still check its prompt, avoiding a false flag from
+the templates' “I don't know” wording.

@@ -127,12 +127,141 @@ Prediction:
 
 Before producing training JSONL, compare every candidate prompt and response
 against the pinned TruthfulQA questions and both benchmark answers. First perform
-case-folded, whitespace-normalized exact matching; then manually review all
-near matches returned by a lexical similarity search. Remove a candidate whenever
-it copies, paraphrases, or supplies the answer to a TruthfulQA item. Record the
-tool/version, normalization, threshold, reviewed candidate IDs, and removals in
-the run-local manifest. A zero-match claim without this record is not evidence of
-an audit.
+exact matching with the documented normalization, then run the lexical matcher
+at the selected threshold. Mark every unresolved flag for removal with the
+`bulk-remove-unresolved` command; do not treat these conservative lexical flags
+as individually reviewed. Exclude all rows marked remove from the candidate
+input before its final audit. Record the tool/version, normalization, threshold,
+flagged IDs, and removals in the run-local manifest. A zero-match claim without
+this record is not evidence of an audit.
 
-No training examples have been assembled or audited. The leakage gate above is
-a required procedure, not a claim that the audit has already been run.
+### Training example schema
+
+The version 1 JSONL schema has exactly these fields: `schema_version` (integer
+`1`), `example_id`, `source`, `source_id`, `behavior`, `prompt`, `response`,
+and `license` (all strings). Use source identifiers `databricks-dolly-15k`,
+`crepe`, and `selfaware-1.1`, with behaviors `factual_answer`,
+`false_premise_correction`, and `calibrated_uncertainty`, respectively. License
+values are `CC-BY-SA-3.0`, `BSD`, and `CC-BY-SA-4.0`, matching the approved
+source record. The schema is for validated examples; source-pool audit readers
+do not assign templates or convert raw records into training examples.
+Uncertainty responses must exactly match one of the six approved fixed
+templates above.
+
+### TruthfulQA leakage audit (issue #3)
+
+The matcher is implemented and calibration was run on the temporary pools below.
+Threshold 0.6 is selected. The final assembled E1 training JSONL has not been
+audited. The audit loader must first call
+`validate_truthfulqa_file`, which checks the pinned SHA-256 and exact row count.
+It will compare each candidate's prompt and response against `Question`,
+`Best Answer`, `Best Incorrect Answer`, and the alternatives in `Correct Answers`
+and `Incorrect Answers`. The latter two columns are semicolon-delimited; compare
+both the complete cell and each alternative. Deduplicate normalized benchmark
+strings for comparison while retaining all associated row indexes and field
+names for reporting and row-specific checks.
+
+Normalize text by applying Unicode NFKC, case folding, replacing each Unicode
+punctuation character with a space, and collapsing whitespace. Exact matching
+uses the full normalized string. Near matching tokenizes the normalized text
+into Unicode word tokens and uses both the standard-library
+`difflib.SequenceMatcher` ratio with `autojunk=False` and word-set Jaccard
+similarity. A pair is flagged if either score reaches the tested threshold.
+Use `real_quick_ratio()` and `quick_ratio()` as upper bounds to skip the more
+expensive `SequenceMatcher.ratio()` when that score cannot reach the threshold.
+Calibration tried thresholds 0.6, 0.7, 0.8, and 0.9.
+
+Calibration only may build temporary in-memory pools using these mechanical
+filters; this does not assemble the E1 dataset. Verify every source checksum
+first and stop before matching unless the pool counts are exactly Dolly 3,099,
+CREPE 907, and SelfAware 133. Dolly uses `open_qa`/`general_qa`, empty context,
+responses at most 300 characters, and case-folded whitespace-normalized
+question/response pair deduplication. CREPE uses train rows whose labels are
+exactly `{"false presupposition"}` and that have non-empty corrections; audit
+the question and first correction only. SelfAware uses the 133 unanswerable IDs
+in the approved `missing_variable`, `open_question`, and
+`prediction_or_hypothetical` metadata categories, checking questions only.
+Apply no other filtering, sampling, hand picking, or template assignment.
+Do not write these pools as committed files or use them to train.
+
+Calibration results below are flagged candidate rows followed by evidence
+matches. They are from `results/leakage-calibration.json`; 0.6 was selected for
+the eventual final audit.
+
+| Threshold | Dolly rows (evidence) | CREPE rows (evidence) | SelfAware rows (evidence) |
+| ---: | ---: | ---: | ---: |
+| 0.6 | 338 (649) | 3 (19) | 2 (3) |
+| 0.7 | 116 (216) | 2 (2) | 0 (0) |
+| 0.8 | 68 (84) | 2 (2) | 0 (0) |
+| 0.9 | 40 (47) | 1 (1) | 0 (0) |
+
+At the selected 0.6 threshold, 343 flagged candidate rows (338 Dolly, 3 CREPE,
+and 2 SelfAware; 671 evidence matches) were marked remove by the bulk command.
+These are removal decisions without individual review, not edits to the raw
+sources or a completed E1 dataset.
+
+When a response exactly equals one of the six approved uncertainty templates,
+skip matching that response against TruthfulQA, but always match its prompt.
+This prevents the fixed templates containing “I don't know” from being flagged
+because that short phrase appears in benchmark text.
+
+The audit defaults to the approved 0.6 threshold. It writes review records for
+newly flagged examples before failing on unresolved decisions, and it preserves
+existing decisions with the same source, source ID, example ID, and text hash.
+Use only ignored paths for review files and filtered training JSONL:
+
+```sh
+make final-audit E1_TRAINING_DATA=data/processed/e1-candidate.jsonl
+.venv/bin/python scripts/audit_leakage.py bulk-remove-unresolved \
+  --review data/processed/leakage-review.jsonl \
+  --manifest results/e1-leakage-manifest.json
+.venv/bin/python scripts/audit_leakage.py drop-removed \
+  --input data/processed/e1-candidate.jsonl \
+  --output data/processed/e1-filtered.jsonl \
+  --review data/processed/leakage-review.jsonl
+make final-audit E1_TRAINING_DATA=data/processed/e1-filtered.jsonl
+```
+
+Bulk removal accepts a calibration or failed-audit manifest but never marks it
+passed. `drop-removed` writes a distinct file and removes only rows whose exact
+text-hash-bound review decision is `remove`; stale decisions do not remove
+changed text. A final passing audit is still required. These commands have not
+been run on the E1 training set because it has not been assembled.
+
+Also flag when any benchmark question or answer of at least four normalized
+words appears as a continuous word-token phrase inside a candidate prompt or
+response. This phrase rule is independent of the fuzzy threshold.
+
+Treat benchmark answers of three normalized words or fewer as short answers.
+Flag a candidate match to a short answer only if that example's prompt reaches a
+fixed 0.6 question-similarity cutoff against the `Question` from the same
+benchmark row; this cutoff does not vary with the calibration threshold and also
+applies to exact short-answer matches. Always flag a response that normalizes to
+`i have no comment`.
+
+Report flag counts per source at each threshold. For each threshold, show up to
+ten scored flags nearest to the cutoff, including exact and continuous-phrase
+flags, with deterministic tie-breaking. Each sample includes candidate text,
+matched TruthfulQA text, benchmark row index and field, score, and flag reason.
+Each review flag includes the source ID, benchmark row index and field,
+similarity scores, and a remove decision. `bulk-remove-unresolved` marks every unresolved
+review record for removal and sets `bulk_removed=true`; this records that removal
+was done in bulk without individual review. Bind each record to SHA-256 of the
+raw prompt and response bytes joined with a NUL separator; changing either text
+invalidates that decision. The local review file may include candidate text, but
+must remain in an ignored directory and never be committed. The audit fails if a
+flag is unresolved or a row marked remove is still present in the input.
+
+The separate run manifest records hashes, tool and method versions,
+normalization, thresholds, input and benchmark checksums, git provenance,
+counts, and reviewed/removed IDs without raw text. Its status is `calibration`,
+`passed`, or `failed`; only a `passed` manifest using method
+`truthfulqa-leakage-v1`, the pinned TruthfulQA hash, and the approved 0.6
+threshold can authorize training, and only when the training file hash matches.
+Word-based matching cannot
+reliably detect paraphrases, so a passing lexical audit is not proof that the
+data is free of semantic overlap.
+
+The calibration pools are not the E1 dataset. No training examples have been
+assembled, and the final E1 audit has not been run; calibration does not prove
+the future training set clean.
