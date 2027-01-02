@@ -7,6 +7,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from truthful_ft.text import normalize_text
+
 EXAMPLE_SCHEMA_VERSION = 1
 EXAMPLE_FIELDS = frozenset(
     {
@@ -103,7 +105,11 @@ def validate_training_jsonl(path: Path) -> list[TrainingExample]:
                 )
             example_ids.add(example.example_id)
 
-            normalized_prompt = " ".join(example.prompt.split()).casefold()
+            normalized_prompt = normalize_text(example.prompt)
+            if not normalized_prompt:
+                raise ValueError(
+                    f"Prompt contains no text after normalization on line {line_number}"
+                )
             if normalized_prompt in prompts:
                 raise ValueError(
                     f"Duplicate prompt on line {line_number}; first seen on "

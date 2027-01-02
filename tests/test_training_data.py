@@ -100,6 +100,15 @@ def test_validator_rejects_duplicate_ids_and_prompts(tmp_path) -> None:
     with pytest.raises(ValueError, match="Duplicate prompt"):
         validate_training_jsonl(source)
 
+    normalized_duplicate = {
+        **first,
+        "example_id": "dolly-line:3",
+        "prompt": "WHAT is the capital of France",
+    }
+    write_examples(source, first, normalized_duplicate)
+    with pytest.raises(ValueError, match="Duplicate prompt"):
+        validate_training_jsonl(source)
+
 
 def test_validator_rejects_source_behavior_license_mismatch(tmp_path) -> None:
     source = tmp_path / "examples.jsonl"
