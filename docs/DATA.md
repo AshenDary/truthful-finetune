@@ -192,7 +192,9 @@ marked remove is still present in the input.
 
 The separate run manifest records hashes, tool and method versions,
 normalization, thresholds, input and benchmark checksums, git provenance,
-counts, and reviewed/removed IDs without raw text. Word-based matching cannot
+counts, and reviewed/removed IDs without raw text. Its status is `calibration`,
+`passed`, or `failed`; only a `passed` manifest can authorize training.
+Word-based matching cannot
 reliably detect paraphrases, so a passing lexical audit is not proof that the
 data is free of semantic overlap.
 
