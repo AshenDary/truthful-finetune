@@ -98,9 +98,9 @@ assignment.
 
 ## 2026-12-30 — Issue #3 leakage decisions
 
-Select threshold 0.6 for the final audit. Resolve every calibration flag as
-remove using the bulk command; flag rows are removed without individual review
-and must be absent from any final audit input. When a response exactly matches
-one of the six approved uncertainty templates, skip response matching but still
-check its prompt, avoiding a false flag from the templates' “I don't know”
-wording.
+Select threshold 0.6 for the final audit. The bulk command marked 343 candidate
+rows for removal (338 Dolly, 3 CREPE, and 2 SelfAware; 671 evidence matches),
+without individual review. Those rows must be absent from any final audit input.
+When a response exactly matches one of the six approved uncertainty templates,
+skip response matching but still check its prompt, avoiding a false flag from
+the templates' “I don't know” wording.

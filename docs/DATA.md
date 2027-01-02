@@ -195,6 +195,11 @@ the eventual final audit.
 | 0.8 | 68 (84) | 2 (2) | 0 (0) |
 | 0.9 | 40 (47) | 1 (1) | 0 (0) |
 
+At the selected 0.6 threshold, 343 flagged candidate rows (338 Dolly, 3 CREPE,
+and 2 SelfAware; 671 evidence matches) were marked remove by the bulk command.
+These are removal decisions without individual review, not edits to the raw
+sources or a completed E1 dataset.
+
 When a response exactly equals one of the six approved uncertainty templates,
 skip matching that response against TruthfulQA, but always match its prompt.
 This prevents the fixed templates containing “I don't know” from being flagged
