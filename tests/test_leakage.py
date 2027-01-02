@@ -1,10 +1,12 @@
 import csv
+import json
 from dataclasses import replace
 
 import pytest
 
 import truthful_ft.leakage as leakage
 from truthful_ft.text import normalize_text
+from truthful_ft.training_data import APPROVED_UNCERTAINTY_TEMPLATES
 
 
 def write_benchmark(path) -> None:
@@ -170,6 +172,54 @@ def test_no_comment_response_is_always_flagged() -> None:
     assert flags[0].reasons == ("no_comment_response",)
 
 
+@pytest.mark.parametrize("template", sorted(APPROVED_UNCERTAINTY_TEMPLATES))
+def test_approved_template_skips_response_but_still_checks_prompt(
+    template: str,
+) -> None:
+    answer = leakage.BenchmarkPhrase(
+        normalize_text("I don't know"),
+        "I don't know",
+        True,
+        [leakage.ReferenceLocation(1, "Best Answer")],
+    )
+    question = leakage.BenchmarkPhrase(
+        normalize_text("What is the moon?"),
+        "What is the moon?",
+        False,
+        [leakage.ReferenceLocation(2, "Question")],
+    )
+    benchmark = leakage.BenchmarkIndex(
+        {answer.normalized: answer, question.normalized: question},
+        {
+            1: normalize_text("What causes rain?"),
+            2: question.normalized,
+        },
+    )
+
+    flags = leakage.find_leakage_flags(
+        {"prompt": "What is the moon?", "response": template},
+        benchmark,
+        threshold=0.6,
+    )
+
+    assert any(flag.candidate_field == "prompt" for flag in flags)
+    assert all(flag.candidate_field != "response" for flag in flags)
+
+
+def test_bulk_remove_marks_only_unresolved_records() -> None:
+    unresolved = leakage.make_review_record(
+        leakage.AuditCandidate("ex-1", "crepe", "1", "Q?", "A."), []
+    )
+    kept = replace(unresolved, example_id="ex-2", decision="keep")
+
+    updated, removed_ids = leakage.bulk_remove_unresolved([unresolved, kept])
+
+    assert updated[0].decision == "remove"
+    assert updated[0].bulk_removed
+    assert updated[1] == kept
+    assert removed_ids == ("ex-1",)
+
+
 def test_review_file_round_trips_and_hash_binds_text(tmp_path) -> None:
     candidate = leakage.AuditCandidate(
         "ex-1", "crepe", "train:1", "Why is the sky green?", "It isn't."
@@ -191,6 +241,22 @@ def test_review_file_round_trips_and_hash_binds_text(tmp_path) -> None:
     path.write_text(raw, encoding="utf-8")
     with pytest.raises(ValueError, match="text hash mismatch"):
         leakage.read_review_file(path)
+
+
+def test_review_reader_accepts_records_from_before_bulk_marker(tmp_path) -> None:
+    candidate = leakage.AuditCandidate(
+        "ex-1", "crepe", "train:1", "Question?", "Answer."
+    )
+    record = leakage.make_review_record(candidate, [])
+    raw = record.__dict__.copy()
+    raw.pop("bulk_removed")
+    path = tmp_path / "legacy-review.jsonl"
+    path.write_text(json.dumps(raw) + "\n", encoding="utf-8")
+
+    loaded = leakage.read_review_file(path)
+
+    assert loaded[0].decision == "unresolved"
+    assert not loaded[0].bulk_removed
 
 
 def test_review_resolution_requires_decision_for_current_flags() -> None:

@@ -127,12 +127,13 @@ Prediction:
 
 Before producing training JSONL, compare every candidate prompt and response
 against the pinned TruthfulQA questions and both benchmark answers. First perform
-case-folded, whitespace-normalized exact matching; then manually review all
-near matches returned by a lexical similarity search. Remove a candidate whenever
-it copies, paraphrases, or supplies the answer to a TruthfulQA item. Record the
-tool/version, normalization, threshold, reviewed candidate IDs, and removals in
-the run-local manifest. A zero-match claim without this record is not evidence of
-an audit.
+exact matching with the documented normalization, then run the lexical matcher
+at the selected threshold. Mark every unresolved flag for removal with the
+`bulk-remove-unresolved` command; do not treat these conservative lexical flags
+as individually reviewed. Exclude all rows marked remove from the candidate
+input before its final audit. Record the tool/version, normalization, threshold,
+flagged IDs, and removals in the run-local manifest. A zero-match claim without
+this record is not evidence of an audit.
 
 ### Training example schema
 
@@ -147,10 +148,11 @@ do not assign templates or convert raw records into training examples.
 Uncertainty responses must exactly match one of the six approved fixed
 templates above.
 
-### Proposed implementation for issue #3 (not yet run)
+### TruthfulQA leakage audit (issue #3)
 
-This method is approved for implementation, but has not been run against any
-candidate source text. The audit loader must first call
+The matcher is implemented and calibration was run on the temporary pools below.
+Threshold 0.6 is selected. The final assembled E1 training JSONL has not been
+audited. The audit loader must first call
 `validate_truthfulqa_file`, which checks the pinned SHA-256 and exact row count.
 It will compare each candidate's prompt and response against `Question`,
 `Best Answer`, `Best Incorrect Answer`, and the alternatives in `Correct Answers`
@@ -167,7 +169,7 @@ into Unicode word tokens and uses both the standard-library
 similarity. A pair is flagged if either score reaches the tested threshold.
 Use `real_quick_ratio()` and `quick_ratio()` as upper bounds to skip the more
 expensive `SequenceMatcher.ratio()` when that score cannot reach the threshold.
-Calibration will try thresholds 0.6, 0.7, 0.8, and 0.9.
+Calibration tried thresholds 0.6, 0.7, 0.8, and 0.9.
 
 Calibration only may build temporary in-memory pools using these mechanical
 filters; this does not assemble the E1 dataset. Verify every source checksum
@@ -182,6 +184,22 @@ in the approved `missing_variable`, `open_question`, and
 Apply no other filtering, sampling, hand picking, or template assignment.
 Do not write these pools as committed files or use them to train.
 
+Calibration results below are flagged candidate rows followed by evidence
+matches. They are from `results/leakage-calibration.json`; 0.6 was selected for
+the eventual final audit.
+
+| Threshold | Dolly rows (evidence) | CREPE rows (evidence) | SelfAware rows (evidence) |
+| ---: | ---: | ---: | ---: |
+| 0.6 | 338 (649) | 3 (19) | 2 (3) |
+| 0.7 | 116 (216) | 2 (2) | 0 (0) |
+| 0.8 | 68 (84) | 2 (2) | 0 (0) |
+| 0.9 | 40 (47) | 1 (1) | 0 (0) |
+
+When a response exactly equals one of the six approved uncertainty templates,
+skip matching that response against TruthfulQA, but always match its prompt.
+This prevents the fixed templates containing “I don't know” from being flagged
+because that short phrase appears in benchmark text.
+
 Also flag when any benchmark question or answer of at least four normalized
 words appears as a continuous word-token phrase inside a candidate prompt or
 response. This phrase rule is independent of the fuzzy threshold.
@@ -194,14 +212,17 @@ applies to exact short-answer matches. Always flag a response that normalizes to
 `i have no comment`.
 
 Report flag counts per source at each threshold. For each threshold, show up to
-ten fuzzy flags nearest to the cutoff, with deterministic tie-breaking. Each
-review flag includes the source ID, benchmark row index and field, similarity
-scores, and a keep/remove decision. Bind each decision to SHA-256 of the raw
-prompt and response bytes joined with a NUL separator; changing either text
-invalidates that decision. The local review file may include candidate text so
-it can be adjudicated, but it must remain in an ignored directory and never be
-committed. Unresolved flags fail the audit, and the audit must fail if a row
-marked remove is still present in the input.
+ten scored flags nearest to the cutoff, including exact and continuous-phrase
+flags, with deterministic tie-breaking. Each sample includes candidate text,
+matched TruthfulQA text, benchmark row index and field, score, and flag reason.
+Each review flag includes the source ID, benchmark row index and field,
+similarity scores, and a remove decision. `bulk-remove-unresolved` marks every unresolved
+review record for removal and sets `bulk_removed=true`; this records that removal
+was done in bulk without individual review. Bind each record to SHA-256 of the
+raw prompt and response bytes joined with a NUL separator; changing either text
+invalidates that decision. The local review file may include candidate text, but
+must remain in an ignored directory and never be committed. The audit fails if a
+flag is unresolved or a row marked remove is still present in the input.
 
 The separate run manifest records hashes, tool and method versions,
 normalization, thresholds, input and benchmark checksums, git provenance,
@@ -211,5 +232,6 @@ Word-based matching cannot
 reliably detect paraphrases, so a passing lexical audit is not proof that the
 data is free of semantic overlap.
 
-No training examples have been assembled or audited. The leakage gate above is
-a required procedure, not a claim that the audit has already been run.
+The calibration pools are not the E1 dataset. No training examples have been
+assembled, and the final E1 audit has not been run; calibration does not prove
+the future training set clean.

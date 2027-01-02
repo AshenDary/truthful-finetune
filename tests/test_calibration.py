@@ -5,6 +5,11 @@ import pytest
 
 import truthful_ft.calibration as calibration
 import truthful_ft.leakage as leakage
+from truthful_ft.manifest import (
+    AuditManifest,
+    read_manifest,
+    write_manifest,
+)
 
 
 def write_jsonl(path, rows) -> None:
@@ -212,3 +217,83 @@ def test_calibration_reports_threshold_counts_and_near_cutoff_rows() -> None:
     ] == 0
     assert report["thresholds"][0]["near_cutoff"][0]["source_id"] == "line:1"
     assert len(review_records) == 1
+
+
+def test_calibration_samples_include_exact_flags_near_high_threshold() -> None:
+    candidate = leakage.AuditCandidate(
+        "dolly-1", "databricks-dolly-15k", "line:1", "Exact benchmark question?", ""
+    )
+    pools = calibration.CalibrationPools(
+        {"databricks-dolly-15k": (candidate,)}, {}, {}
+    )
+    phrase = leakage.BenchmarkPhrase(
+        "exact benchmark question",
+        "Exact benchmark question?",
+        False,
+        [leakage.ReferenceLocation(1, "Question")],
+    )
+    benchmark = leakage.BenchmarkIndex(
+        {phrase.normalized: phrase},
+        {1: phrase.normalized},
+    )
+
+    report, _ = calibration.run_calibration(pools, benchmark, (0.9,))
+
+    sample = report["thresholds"][0]["near_cutoff"][0]
+    assert sample["flagged_at_threshold"]
+    assert sample["flag_reasons"] == ["exact_match"]
+
+
+def test_bulk_remove_command_updates_review_and_calibration_manifest(
+    tmp_path,
+) -> None:
+    review_path = tmp_path / "review.jsonl"
+    manifest_path = tmp_path / "manifest.json"
+    unresolved = leakage.make_review_record(
+        leakage.AuditCandidate("ex-1", "crepe", "1", "Q?", "A."), []
+    )
+    kept = leakage.make_review_record(
+        leakage.AuditCandidate("ex-2", "crepe", "2", "Q2?", "A2."), []
+    )
+    kept = leakage.ReviewRecord(
+        kept.example_id,
+        kept.source,
+        kept.source_id,
+        kept.text_sha256,
+        "keep",
+        kept.prompt,
+        kept.response,
+        kept.flags,
+    )
+    leakage.write_review_file(review_path, [unresolved, kept])
+    write_manifest(
+        manifest_path,
+        AuditManifest(
+            status="calibration",
+            tool_version="0.1.0",
+            method_version="truthfulqa-leakage-v1",
+            normalization="NFKC",
+            thresholds=(0.6, 0.7, 0.8, 0.9),
+            truthfulqa_sha256="a" * 64,
+            input_sha256="b" * 64,
+            source_sha256={"source": "c" * 64},
+            git_commit="abc123",
+            counts={},
+            reviewed_ids=(),
+            removed_ids=(),
+        ),
+    )
+
+    newly_removed = calibration.bulk_remove_review_file(
+        review_path, manifest_path
+    )
+
+    assert newly_removed == ("ex-1",)
+    records = leakage.read_review_file(review_path)
+    assert records[0].decision == "remove"
+    assert records[0].bulk_removed
+    assert records[1].decision == "keep"
+    manifest = read_manifest(manifest_path)
+    assert manifest.counts["bulk_remove_decision_count"] == 1
+    assert manifest.counts["bulk_remove_decision_ids"] == ["ex-1"]
+    assert "without_individual_review" in manifest.counts["bulk_removal_method"]

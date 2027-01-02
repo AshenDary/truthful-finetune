@@ -95,3 +95,12 @@ Require exact counts of 3,099, 907, and 133 after verifying the pinned source
 checksums; stop before matching if any count differs. This calibration is not
 the E1 dataset and does not authorize training, hand selection, or template
 assignment.
+
+## 2026-12-30 — Issue #3 leakage decisions
+
+Select threshold 0.6 for the final audit. Resolve every calibration flag as
+remove using the bulk command; flag rows are removed without individual review
+and must be absent from any final audit input. When a response exactly matches
+one of the six approved uncertainty templates, skip response matching but still
+check its prompt, avoiding a false flag from the templates' “I don't know”
+wording.

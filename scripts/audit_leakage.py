@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from truthful_ft.calibration import (  # noqa: E402
     build_calibration_pools,
+    bulk_remove_review_file,
     combined_source_sha256,
     run_calibration,
 )
@@ -36,6 +37,7 @@ from truthful_ft.manifest import (  # noqa: E402
     TOOL_VERSION,
     AuditManifest,
     file_sha256,
+    read_manifest,
     write_manifest,
 )
 from truthful_ft.training_data import validate_training_jsonl  # noqa: E402
@@ -100,6 +102,14 @@ def build_parser() -> argparse.ArgumentParser:
     audit.add_argument("--review", type=Path, required=True)
     audit.add_argument("--manifest-out", type=Path, required=True)
     audit.set_defaults(handler=run_audit_command)
+
+    bulk_remove = commands.add_parser(
+        "bulk-remove-unresolved",
+        help="mark every unresolved calibration flag for removal",
+    )
+    bulk_remove.add_argument("--review", type=Path, required=True)
+    bulk_remove.add_argument("--manifest", type=Path, required=True)
+    bulk_remove.set_defaults(handler=run_bulk_remove_command)
     return parser
 
 
@@ -170,6 +180,7 @@ def run_audit_command(args: argparse.Namespace) -> None:
         raise ValueError("Threshold must be between 0 and 1")
     ensure_ignored_path(args.review)
     ensure_ignored_path(args.manifest_out)
+    args.review.parent.mkdir(parents=True, exist_ok=True)
     args.manifest_out.parent.mkdir(parents=True, exist_ok=True)
     reject_truthfulqa_training_data(args.input)
     benchmark = _load_pinned_benchmark(args.truthfulqa)
@@ -205,6 +216,13 @@ def run_audit_command(args: argparse.Namespace) -> None:
             )
 
     review_records = read_review_file(args.review)
+    bulk_removed_ids = tuple(
+        sorted(
+            record.example_id
+            for record in review_records
+            if record.decision == "remove" and record.bulk_removed
+        )
+    )
     resolution_error: ValueError | None = None
     try:
         resolution = resolve_review_decisions(
@@ -259,6 +277,8 @@ def run_audit_command(args: argparse.Namespace) -> None:
             "evidence_flags": sum(evidence_by_source.values()),
             "candidates_by_source": candidates_by_source,
             "evidence_by_source": evidence_by_source,
+            "bulk_remove_decision_count": len(bulk_removed_ids),
+            "bulk_remove_decision_ids": list(bulk_removed_ids),
         },
         reviewed_ids=reviewed_ids,
         removed_ids=removed_ids,
@@ -275,6 +295,27 @@ def run_audit_command(args: argparse.Namespace) -> None:
                 "reviewed_ids": reviewed_ids,
                 "removed_ids": removed_ids,
                 "manifest_file": str(args.manifest_out),
+            },
+            indent=2,
+        )
+    )
+
+
+def run_bulk_remove_command(args: argparse.Namespace) -> None:
+    ensure_ignored_path(args.review)
+    ensure_ignored_path(args.manifest)
+    args.manifest.parent.mkdir(parents=True, exist_ok=True)
+    newly_removed_ids = bulk_remove_review_file(args.review, args.manifest)
+    manifest = read_manifest(args.manifest)
+    print(
+        json.dumps(
+            {
+                "newly_marked_remove": len(newly_removed_ids),
+                "bulk_remove_decision_count": manifest.counts[
+                    "bulk_remove_decision_count"
+                ],
+                "reviewed_individually": False,
+                "manifest_file": str(args.manifest),
             },
             indent=2,
         )

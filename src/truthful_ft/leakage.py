@@ -7,13 +7,14 @@ import hashlib
 import json
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
 from truthful_ft.data import validate_truthfulqa_file
 from truthful_ft.text import normalize_text
+from truthful_ft.training_data import APPROVED_UNCERTAINTY_TEMPLATES
 
 _BENCHMARK_COLUMNS = (
     "Question",
@@ -98,6 +99,7 @@ class ReviewRecord:
     prompt: str
     response: str
     flags: tuple[dict[str, Any], ...]
+    bulk_removed: bool = False
 
 
 @dataclass(frozen=True)
@@ -136,6 +138,20 @@ def make_review_record(
         candidate.response,
         tuple(_flag_mapping(flag) for flag in flags),
     )
+
+
+def bulk_remove_unresolved(
+    records: Iterable[ReviewRecord],
+) -> tuple[list[ReviewRecord], tuple[str, ...]]:
+    updated: list[ReviewRecord] = []
+    removed_ids: list[str] = []
+    for record in records:
+        if record.decision == "unresolved":
+            updated.append(replace(record, decision="remove", bulk_removed=True))
+            removed_ids.append(record.example_id)
+        else:
+            updated.append(record)
+    return updated, tuple(sorted(removed_ids))
 
 
 def write_review_file(path: Path, records: Iterable[ReviewRecord]) -> None:
@@ -271,7 +287,12 @@ def find_leakage_flags(
     prompt_words = frozenset(prompt_tokens)
     question_matches: dict[int, bool] = {}
     flags: list[LeakageFlag] = []
+    skip_response = (
+        candidate_texts.get("response") in APPROVED_UNCERTAINTY_TEMPLATES
+    )
     for candidate_field, candidate_text in candidate_texts.items():
+        if candidate_field == "response" and skip_response:
+            continue
         candidate_normalized = normalize_text(candidate_text)
         candidate_tokens = word_tokens(candidate_text)
         candidate_words = frozenset(candidate_tokens)
@@ -420,7 +441,10 @@ def _review_record_from_mapping(raw: Any, line_number: int) -> ReviewRecord:
         "response",
         "flags",
     }
-    if not isinstance(raw, dict) or raw.keys() != fields:
+    if not isinstance(raw, dict) or raw.keys() not in (
+        fields,
+        fields | {"bulk_removed"},
+    ):
         raise ValueError(f"Review record fields mismatch on line {line_number}")
     for field_name in fields - {"flags"}:
         if not isinstance(raw[field_name], str):
@@ -429,6 +453,11 @@ def _review_record_from_mapping(raw: Any, line_number: int) -> ReviewRecord:
             )
     if raw["decision"] not in {"keep", "remove", "unresolved"}:
         raise ValueError(f"Invalid review decision on line {line_number}")
+    bulk_removed = raw.get("bulk_removed", False)
+    if not isinstance(bulk_removed, bool) or (
+        bulk_removed and raw["decision"] != "remove"
+    ):
+        raise ValueError(f"Invalid bulk removal marker on line {line_number}")
     if not isinstance(raw["flags"], list) or not all(
         isinstance(flag, dict) for flag in raw["flags"]
     ):
@@ -445,6 +474,7 @@ def _review_record_from_mapping(raw: Any, line_number: int) -> ReviewRecord:
         raw["prompt"],
         raw["response"],
         tuple(raw["flags"]),
+        bulk_removed,
     )
 
 

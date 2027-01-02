@@ -7,7 +7,7 @@ import io
 import json
 import zipfile
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -17,11 +17,18 @@ from truthful_ft.leakage import (
     LeakageFlag,
     ReviewKey,
     ReviewRecord,
+    bulk_remove_unresolved,
     find_leakage_flags,
     make_review_record,
+    read_review_file,
     review_key,
+    write_review_file,
 )
-from truthful_ft.manifest import file_sha256
+from truthful_ft.manifest import (
+    file_sha256,
+    read_manifest,
+    write_manifest,
+)
 
 SOURCE_HASHES = {
     "databricks-dolly-15k": (
@@ -308,7 +315,7 @@ def run_calibration(
                 counts["flagged_candidates"] += 1
                 counts["evidence_flags"] += len(flags)
                 for flag in flags:
-                    if "near_match" not in flag.reasons or flag.score is None:
+                    if flag.score is None:
                         continue
                     for location in flag.locations:
                         near_cutoff[threshold].append(
@@ -324,7 +331,11 @@ def run_calibration(
                                     "word_set_jaccard": flag.score.word_set_jaccard,
                                     "maximum": flag.score.maximum,
                                 },
-                                "distance_from_cutoff": flag.score.maximum - threshold,
+                                "distance_from_cutoff": abs(
+                                    flag.score.maximum - threshold
+                                ),
+                                "flag_reasons": list(flag.reasons),
+                                "flagged_at_threshold": True,
                                 "matched_phrase": flag.matched_phrase,
                                 "prompt": candidate.prompt,
                                 "response": candidate.response,
@@ -402,3 +413,30 @@ def combined_source_sha256(source_hashes: dict[str, str]) -> str:
         digest.update(checksum.encode("ascii"))
         digest.update(b"\n")
     return digest.hexdigest()
+
+
+def bulk_remove_review_file(
+    review_path: Path, manifest_path: Path
+) -> tuple[str, ...]:
+    manifest = read_manifest(manifest_path)
+    if manifest.status != "calibration":
+        raise ValueError("Bulk removal requires a calibration manifest")
+    records = read_review_file(review_path)
+    updated, newly_removed_ids = bulk_remove_unresolved(records)
+    bulk_removed_ids = tuple(
+        sorted(
+            record.example_id
+            for record in updated
+            if record.decision == "remove" and record.bulk_removed
+        )
+    )
+    counts = dict(manifest.counts)
+    counts["bulk_removal_method"] = "bulk_remove_unresolved_without_individual_review"
+    counts["bulk_remove_decision_count"] = len(bulk_removed_ids)
+    counts["bulk_remove_decision_ids"] = list(bulk_removed_ids)
+    write_review_file(review_path, updated)
+    write_manifest(
+        manifest_path,
+        replace(manifest, counts=counts),
+    )
+    return newly_removed_ids
