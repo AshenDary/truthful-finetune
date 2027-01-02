@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import csv
+import hashlib
+import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
+from typing import Any
 
 from truthful_ft.data import validate_truthfulqa_file
 from truthful_ft.text import normalize_text
@@ -67,6 +71,139 @@ class LeakageFlag:
     exact: bool
     score: SimilarityScore | None
     reasons: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class AuditCandidate:
+    example_id: str
+    source: str
+    source_id: str
+    prompt: str
+    response: str
+
+
+@dataclass(frozen=True)
+class ReviewRecord:
+    example_id: str
+    source: str
+    source_id: str
+    text_sha256: str
+    decision: str
+    prompt: str
+    response: str
+    flags: tuple[dict[str, Any], ...]
+
+
+@dataclass(frozen=True)
+class ReviewResolution:
+    reviewed_ids: tuple[str, ...]
+    removed_ids: tuple[str, ...]
+
+
+ReviewKey = tuple[str, str, str, str]
+
+
+def text_pair_sha256(prompt: str, response: str) -> str:
+    content = prompt.encode("utf-8") + b"\0" + response.encode("utf-8")
+    return hashlib.sha256(content).hexdigest()
+
+
+def review_key(candidate: AuditCandidate) -> ReviewKey:
+    return (
+        candidate.source,
+        candidate.source_id,
+        candidate.example_id,
+        text_pair_sha256(candidate.prompt, candidate.response),
+    )
+
+
+def make_review_record(
+    candidate: AuditCandidate, flags: Iterable[LeakageFlag]
+) -> ReviewRecord:
+    return ReviewRecord(
+        candidate.example_id,
+        candidate.source,
+        candidate.source_id,
+        text_pair_sha256(candidate.prompt, candidate.response),
+        "unresolved",
+        candidate.prompt,
+        candidate.response,
+        tuple(_flag_mapping(flag) for flag in flags),
+    )
+
+
+def write_review_file(path: Path, records: Iterable[ReviewRecord]) -> None:
+    with path.open("w", encoding="utf-8") as handle:
+        for record in records:
+            handle.write(json.dumps(record.__dict__, ensure_ascii=False) + "\n")
+
+
+def read_review_file(path: Path) -> list[ReviewRecord]:
+    records: list[ReviewRecord] = []
+    with path.open("r", encoding="utf-8") as handle:
+        for line_number, line in enumerate(handle, start=1):
+            if not line.strip():
+                raise ValueError(f"Blank review JSONL line at line {line_number}")
+            try:
+                raw = json.loads(line)
+            except json.JSONDecodeError as error:
+                raise ValueError(f"Invalid review JSON on line {line_number}") from error
+            records.append(_review_record_from_mapping(raw, line_number))
+    return records
+
+
+def resolve_review_decisions(
+    candidates: Iterable[AuditCandidate],
+    flagged_keys: set[ReviewKey],
+    records: Iterable[ReviewRecord],
+) -> ReviewResolution:
+    current_keys = {review_key(candidate) for candidate in candidates}
+    current_identities = {key[:3] for key in current_keys}
+    decisions: dict[ReviewKey, ReviewRecord] = {}
+    for record in records:
+        key = (
+            record.source,
+            record.source_id,
+            record.example_id,
+            record.text_sha256,
+        )
+        if key in decisions:
+            raise ValueError(f"Duplicate review decision for example {record.example_id!r}")
+        decisions[key] = record
+
+    removed_present = [
+        record.example_id
+        for key, record in decisions.items()
+        if record.decision == "remove" and key in current_keys
+    ]
+    unresolved = [
+        example_id
+        for source, source_id, example_id, digest in flagged_keys
+        if (record := decisions.get((source, source_id, example_id, digest))) is None
+        or record.decision == "unresolved"
+    ]
+    if removed_present or unresolved:
+        raise ValueError(
+            "Leakage review failed: "
+            f"remove decisions still present={sorted(removed_present)}, "
+            f"unresolved flags={sorted(unresolved)}"
+        )
+
+    reviewed_ids = tuple(
+        sorted(
+            example_id
+            for source, source_id, example_id, digest in flagged_keys
+            if decisions[(source, source_id, example_id, digest)].decision == "keep"
+        )
+    )
+    removed_ids = tuple(
+        sorted(
+            record.example_id
+            for key, record in decisions.items()
+            if record.decision == "remove" and key[:3] not in current_identities
+        )
+    )
+    return ReviewResolution(reviewed_ids, removed_ids)
 
 
 def word_tokens(text: str) -> tuple[str, ...]:
@@ -185,6 +322,70 @@ def _contains_tokens(candidate: tuple[str, ...], phrase: tuple[str, ...]) -> boo
     return any(
         candidate[start : start + phrase_length] == phrase
         for start in range(len(candidate) - phrase_length + 1)
+    )
+
+
+def _flag_mapping(flag: LeakageFlag) -> dict[str, Any]:
+    score = None
+    if flag.score is not None:
+        score = {
+            "sequence_ratio": flag.score.sequence_ratio,
+            "word_set_jaccard": flag.score.word_set_jaccard,
+            "maximum": flag.score.maximum,
+        }
+    return {
+        "candidate_field": flag.candidate_field,
+        "matched_phrase": flag.matched_phrase,
+        "locations": [
+            {
+                "row_index": location.row_index,
+                "field_name": location.field_name,
+                "alternative_index": location.alternative_index,
+            }
+            for location in flag.locations
+        ],
+        "exact": flag.exact,
+        "score": score,
+        "reasons": list(flag.reasons),
+    }
+
+
+def _review_record_from_mapping(raw: Any, line_number: int) -> ReviewRecord:
+    fields = {
+        "example_id",
+        "source",
+        "source_id",
+        "text_sha256",
+        "decision",
+        "prompt",
+        "response",
+        "flags",
+    }
+    if not isinstance(raw, dict) or raw.keys() != fields:
+        raise ValueError(f"Review record fields mismatch on line {line_number}")
+    for field_name in fields - {"flags"}:
+        if not isinstance(raw[field_name], str):
+            raise ValueError(
+                f"Review field {field_name!r} must be a string on line {line_number}"
+            )
+    if raw["decision"] not in {"keep", "remove", "unresolved"}:
+        raise ValueError(f"Invalid review decision on line {line_number}")
+    if not isinstance(raw["flags"], list) or not all(
+        isinstance(flag, dict) for flag in raw["flags"]
+    ):
+        raise ValueError(f"Review flags must be objects on line {line_number}")
+    expected_hash = text_pair_sha256(raw["prompt"], raw["response"])
+    if raw["text_sha256"] != expected_hash:
+        raise ValueError(f"Review text hash mismatch on line {line_number}")
+    return ReviewRecord(
+        raw["example_id"],
+        raw["source"],
+        raw["source_id"],
+        raw["text_sha256"],
+        raw["decision"],
+        raw["prompt"],
+        raw["response"],
+        tuple(raw["flags"]),
     )
 
 

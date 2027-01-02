@@ -1,4 +1,5 @@
 import csv
+from dataclasses import replace
 
 import pytest
 
@@ -167,3 +168,63 @@ def test_no_comment_response_is_always_flagged() -> None:
 
     assert len(flags) == 1
     assert flags[0].reasons == ("no_comment_response",)
+
+
+def test_review_file_round_trips_and_hash_binds_text(tmp_path) -> None:
+    candidate = leakage.AuditCandidate(
+        "ex-1", "crepe", "train:1", "Why is the sky green?", "It isn't."
+    )
+    record = leakage.make_review_record(candidate, [])
+    path = tmp_path / "review.jsonl"
+    leakage.write_review_file(path, [record])
+
+    loaded = leakage.read_review_file(path)
+
+    assert loaded == [record]
+    assert leakage.text_pair_sha256(candidate.prompt, candidate.response) == record.text_sha256
+    assert (
+        leakage.text_pair_sha256(candidate.prompt + "!", candidate.response)
+        != record.text_sha256
+    )
+
+    raw = path.read_text(encoding="utf-8").replace("It isn't.", "It is.")
+    path.write_text(raw, encoding="utf-8")
+    with pytest.raises(ValueError, match="text hash mismatch"):
+        leakage.read_review_file(path)
+
+
+def test_review_resolution_requires_decision_for_current_flags() -> None:
+    candidate = leakage.AuditCandidate("ex-1", "crepe", "train:1", "Q?", "A.")
+    flagged = {leakage.review_key(candidate)}
+    record = leakage.make_review_record(candidate, [])
+
+    with pytest.raises(ValueError, match="unresolved flags"):
+        leakage.resolve_review_decisions([candidate], flagged, [record])
+
+    kept = replace(record, decision="keep")
+    resolution = leakage.resolve_review_decisions([candidate], flagged, [kept])
+    assert resolution.reviewed_ids == ("ex-1",)
+
+
+def test_remove_decision_fails_until_row_is_absent() -> None:
+    candidate = leakage.AuditCandidate("ex-1", "crepe", "train:1", "Q?", "A.")
+    record = replace(leakage.make_review_record(candidate, []), decision="remove")
+
+    with pytest.raises(ValueError, match="remove decisions still present"):
+        leakage.resolve_review_decisions([candidate], set(), [record])
+
+    resolution = leakage.resolve_review_decisions([], set(), [record])
+    assert resolution.removed_ids == ("ex-1",)
+
+
+def test_changed_text_invalidates_prior_keep_decision() -> None:
+    original = leakage.AuditCandidate("ex-1", "crepe", "train:1", "Q?", "A.")
+    changed = replace(original, response="Changed.")
+    prior_record = replace(
+        leakage.make_review_record(original, []), decision="keep"
+    )
+
+    with pytest.raises(ValueError, match="unresolved flags"):
+        leakage.resolve_review_decisions(
+            [changed], {leakage.review_key(changed)}, [prior_record]
+        )
