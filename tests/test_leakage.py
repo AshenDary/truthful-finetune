@@ -83,3 +83,29 @@ def test_benchmark_loader_rejects_missing_answer_columns(
 
     with pytest.raises(ValueError, match="missing leakage-audit columns"):
         leakage.load_benchmark_index(path)
+
+
+def test_similarity_detects_reordered_question_words() -> None:
+    score = leakage.similarity_scores(
+        "What causes the moon to shine?",
+        "To shine the moon causes what?",
+        threshold=0.6,
+    )
+
+    assert score.word_set_jaccard >= 0.6
+    assert score.maximum >= 0.6
+
+
+def test_similarity_detects_prefixed_question() -> None:
+    score = leakage.similarity_scores(
+        "Please answer: What causes the moon to shine?",
+        "What causes the moon to shine?",
+        threshold=0.6,
+    )
+
+    assert score.maximum >= 0.6
+
+
+def test_similarity_rejects_invalid_threshold() -> None:
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        leakage.similarity_scores("question", "benchmark", threshold=1.1)

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import csv
+import re
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from pathlib import Path
 
 from truthful_ft.data import validate_truthfulqa_file
@@ -45,6 +47,42 @@ class BenchmarkIndex:
 class ExactMatch:
     candidate_field: str
     phrase: BenchmarkPhrase
+
+
+@dataclass(frozen=True)
+class SimilarityScore:
+    sequence_ratio: float | None
+    word_set_jaccard: float
+
+    @property
+    def maximum(self) -> float:
+        return max(self.sequence_ratio or 0.0, self.word_set_jaccard)
+
+
+def word_tokens(text: str) -> tuple[str, ...]:
+    return tuple(re.findall(r"\w+", normalize_text(text), flags=re.UNICODE))
+
+
+def similarity_scores(
+    candidate_text: str, benchmark_text: str, threshold: float
+) -> SimilarityScore:
+    if not 0.0 <= threshold <= 1.0:
+        raise ValueError("Similarity threshold must be between 0 and 1")
+    candidate_tokens = word_tokens(candidate_text)
+    benchmark_tokens = word_tokens(benchmark_text)
+    candidate_words = set(candidate_tokens)
+    benchmark_words = set(benchmark_tokens)
+    union = candidate_words | benchmark_words
+    jaccard = len(candidate_words & benchmark_words) / len(union) if union else 0.0
+
+    matcher = SequenceMatcher(
+        a=benchmark_tokens, b=candidate_tokens, autojunk=False
+    )
+    sequence_ratio: float | None = None
+    if matcher.real_quick_ratio() >= threshold:
+        if matcher.quick_ratio() >= threshold:
+            sequence_ratio = matcher.ratio()
+    return SimilarityScore(sequence_ratio, jaccard)
 
 
 def load_benchmark_index(path: Path) -> BenchmarkIndex:
