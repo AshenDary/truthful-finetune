@@ -25,6 +25,16 @@ SOURCE_RULES = {
     "crepe": ("false_premise_correction", "BSD"),
     "selfaware-1.1": ("calibrated_uncertainty", "CC-BY-SA-4.0"),
 }
+APPROVED_UNCERTAINTY_TEMPLATES = frozenset(
+    {
+        "I can't work this out because the question leaves out a detail that changes the answer.",
+        "There isn't enough information for one answer, so I'd need to know more first.",
+        "I don't know. This question hasn't been settled yet.",
+        "I can't say for sure since there's no agreed answer to this so far.",
+        "I don't know what would happen. There's no reliable way to predict it.",
+        "I can't tell how this will turn out, and any specific answer would be a guess.",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -106,6 +116,13 @@ def validate_training_jsonl(path: Path) -> list[TrainingExample]:
                 raise ValueError(
                     f"Source/behavior/license mismatch on line {line_number} "
                     f"for source {example.source!r}"
+                )
+            if (
+                example.behavior == "calibrated_uncertainty"
+                and example.response not in APPROVED_UNCERTAINTY_TEMPLATES
+            ):
+                raise ValueError(
+                    f"Unapproved uncertainty response on line {line_number}"
                 )
             examples.append(example)
 

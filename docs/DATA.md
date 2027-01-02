@@ -144,6 +144,8 @@ and `license` (all strings). Use source identifiers `databricks-dolly-15k`,
 values are `CC-BY-SA-3.0`, `BSD`, and `CC-BY-SA-4.0`, matching the approved
 source record. The schema is for validated examples; source-pool audit readers
 do not assign templates or convert raw records into training examples.
+Uncertainty responses must exactly match one of the six approved fixed
+templates above.
 
 ### Proposed implementation for issue #3 (not yet run)
 

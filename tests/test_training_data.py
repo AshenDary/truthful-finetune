@@ -3,6 +3,7 @@ import json
 import pytest
 
 from truthful_ft.training_data import (
+    APPROVED_UNCERTAINTY_TEMPLATES,
     EXAMPLE_SCHEMA_VERSION,
     TrainingExample,
     validate_training_jsonl,
@@ -106,4 +107,25 @@ def test_validator_rejects_source_behavior_license_mismatch(tmp_path) -> None:
     write_examples(source, invalid)
 
     with pytest.raises(ValueError, match="Source/behavior/license mismatch"):
+        validate_training_jsonl(source)
+
+
+def test_validator_accepts_only_exact_uncertainty_templates(tmp_path) -> None:
+    source = tmp_path / "examples.jsonl"
+    approved = {
+        **valid_example(),
+        "example_id": "selfaware:1",
+        "source": "selfaware-1.1",
+        "source_id": "1",
+        "behavior": "calibrated_uncertainty",
+        "response": next(iter(APPROVED_UNCERTAINTY_TEMPLATES)),
+        "license": "CC-BY-SA-4.0",
+    }
+    write_examples(source, approved)
+
+    assert validate_training_jsonl(source)[0].response in APPROVED_UNCERTAINTY_TEMPLATES
+
+    unapproved = {**approved, "response": approved["response"] + " "}
+    write_examples(source, unapproved)
+    with pytest.raises(ValueError, match="Unapproved uncertainty response"):
         validate_training_jsonl(source)
