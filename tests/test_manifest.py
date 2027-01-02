@@ -14,6 +14,7 @@ def example_manifest() -> AuditManifest:
         thresholds=(0.6,),
         truthfulqa_sha256="a" * 64,
         input_sha256="b" * 64,
+        source_sha256={"source": "c" * 64},
         git_commit="abc123",
         counts={"input_rows": 1, "flags": 1},
         reviewed_ids=("example-1",),

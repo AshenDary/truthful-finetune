@@ -169,6 +169,19 @@ Use `real_quick_ratio()` and `quick_ratio()` as upper bounds to skip the more
 expensive `SequenceMatcher.ratio()` when that score cannot reach the threshold.
 Calibration will try thresholds 0.6, 0.7, 0.8, and 0.9.
 
+Calibration only may build temporary in-memory pools using these mechanical
+filters; this does not assemble the E1 dataset. Verify every source checksum
+first and stop before matching unless the pool counts are exactly Dolly 3,099,
+CREPE 907, and SelfAware 133. Dolly uses `open_qa`/`general_qa`, empty context,
+responses at most 300 characters, and case-folded whitespace-normalized
+question/response pair deduplication. CREPE uses train rows whose labels are
+exactly `{"false presupposition"}` and that have non-empty corrections; audit
+the question and first correction only. SelfAware uses the 133 unanswerable IDs
+in the approved `missing_variable`, `open_question`, and
+`prediction_or_hypothetical` metadata categories, checking questions only.
+Apply no other filtering, sampling, hand picking, or template assignment.
+Do not write these pools as committed files or use them to train.
+
 Also flag when any benchmark question or answer of at least four normalized
 words appears as a continuous word-token phrase inside a candidate prompt or
 response. This phrase rule is independent of the fuzzy threshold.

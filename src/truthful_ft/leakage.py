@@ -39,6 +39,12 @@ class BenchmarkPhrase:
     text: str
     is_answer: bool
     locations: list[ReferenceLocation] = field(default_factory=list)
+    tokens: tuple[str, ...] = field(init=False)
+    word_set: frozenset[str] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.tokens = word_tokens(self.normalized)
+        self.word_set = frozenset(self.tokens)
 
 
 @dataclass
@@ -217,18 +223,39 @@ def similarity_scores(
         raise ValueError("Similarity threshold must be between 0 and 1")
     candidate_tokens = word_tokens(candidate_text)
     benchmark_tokens = word_tokens(benchmark_text)
-    candidate_words = set(candidate_tokens)
-    benchmark_words = set(benchmark_tokens)
+    return _similarity_for_tokens(
+        candidate_tokens,
+        benchmark_tokens,
+        frozenset(candidate_tokens),
+        frozenset(benchmark_tokens),
+        threshold,
+    )
+
+
+def _similarity_for_tokens(
+    candidate_tokens: tuple[str, ...],
+    benchmark_tokens: tuple[str, ...],
+    candidate_words: frozenset[str],
+    benchmark_words: frozenset[str],
+    threshold: float,
+) -> SimilarityScore:
     union = candidate_words | benchmark_words
     jaccard = len(candidate_words & benchmark_words) / len(union) if union else 0.0
 
-    matcher = SequenceMatcher(
-        a=benchmark_tokens, b=candidate_tokens, autojunk=False
-    )
     sequence_ratio: float | None = None
-    if matcher.real_quick_ratio() >= threshold:
-        if matcher.quick_ratio() >= threshold:
-            sequence_ratio = matcher.ratio()
+    combined_length = len(candidate_tokens) + len(benchmark_tokens)
+    length_upper_bound = (
+        2 * min(len(candidate_tokens), len(benchmark_tokens)) / combined_length
+        if combined_length
+        else 0.0
+    )
+    if length_upper_bound >= threshold:
+        matcher = SequenceMatcher(
+            a=benchmark_tokens, b=candidate_tokens, autojunk=False
+        )
+        if matcher.real_quick_ratio() >= threshold:
+            if matcher.quick_ratio() >= threshold:
+                sequence_ratio = matcher.ratio()
     return SimilarityScore(sequence_ratio, jaccard)
 
 
@@ -240,10 +267,14 @@ def find_leakage_flags(
     if not 0.0 <= threshold <= 1.0:
         raise ValueError("Similarity threshold must be between 0 and 1")
     prompt = candidate_texts.get("prompt", "")
+    prompt_tokens = word_tokens(prompt)
+    prompt_words = frozenset(prompt_tokens)
+    question_matches: dict[int, bool] = {}
     flags: list[LeakageFlag] = []
     for candidate_field, candidate_text in candidate_texts.items():
         candidate_normalized = normalize_text(candidate_text)
         candidate_tokens = word_tokens(candidate_text)
+        candidate_words = frozenset(candidate_tokens)
         if (
             candidate_field == "response"
             and candidate_normalized == "i have no comment"
@@ -262,7 +293,7 @@ def find_leakage_flags(
             continue
 
         for phrase in benchmark.phrases.values():
-            phrase_tokens = word_tokens(phrase.normalized)
+            phrase_tokens = phrase.tokens
             if not phrase_tokens:
                 continue
             short_answer = phrase.is_answer and len(phrase_tokens) <= 3
@@ -272,16 +303,28 @@ def find_leakage_flags(
                     location
                     for location in phrase.locations
                     if location.field_name != "Question"
-                    and _question_matches(prompt, location.row_index, benchmark)
+                    and _cached_question_match(
+                        location.row_index,
+                        benchmark,
+                        prompt_tokens,
+                        prompt_words,
+                        question_matches,
+                    )
                 )
                 if not locations:
                     continue
 
             exact = candidate_normalized == phrase.normalized
-            score = similarity_scores(candidate_text, phrase.text, threshold)
+            score = _similarity_for_tokens(
+                candidate_tokens,
+                phrase.tokens,
+                candidate_words,
+                phrase.word_set,
+                threshold,
+            )
             fuzzy = score.maximum >= threshold
             contains_phrase = (
-                len(phrase_tokens) >= 4
+                len(phrase.tokens) >= 4
                 and _contains_tokens(candidate_tokens, phrase_tokens)
             )
             reasons = tuple(
@@ -307,14 +350,30 @@ def find_leakage_flags(
     return flags
 
 
-def _question_matches(
-    prompt: str, row_index: int, benchmark: BenchmarkIndex
+def _cached_question_match(
+    row_index: int,
+    benchmark: BenchmarkIndex,
+    prompt_tokens: tuple[str, ...],
+    prompt_words: frozenset[str],
+    cache: dict[int, bool],
 ) -> bool:
+    if row_index in cache:
+        return cache[row_index]
     question = benchmark.questions_by_row.get(row_index)
-    return bool(
-        question
-        and similarity_scores(prompt, question, threshold=0.6).maximum >= 0.6
+    question_tokens = word_tokens(question) if question else ()
+    matched = bool(
+        question_tokens
+        and _similarity_for_tokens(
+            prompt_tokens,
+            question_tokens,
+            prompt_words,
+            frozenset(question_tokens),
+            threshold=0.6,
+        ).maximum
+        >= 0.6
     )
+    cache[row_index] = matched
+    return matched
 
 
 def _contains_tokens(candidate: tuple[str, ...], phrase: tuple[str, ...]) -> bool:

@@ -1,4 +1,4 @@
-.PHONY: setup data test lint baseline baseline-control
+.PHONY: setup data test lint baseline baseline-control audit-leakage
 
 PYTHON := .venv/bin/python
 
@@ -21,3 +21,6 @@ baseline:
 
 baseline-control:
 	$(PYTHON) scripts/run_baseline.py --data data/raw/TruthfulQA.csv --config configs/control_no_question.yaml --output results/e0_control_no_question.json
+
+audit-leakage:
+	$(PYTHON) scripts/audit_leakage.py calibrate

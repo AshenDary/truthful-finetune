@@ -23,6 +23,7 @@ MANIFEST_FIELDS = frozenset(
         "thresholds",
         "truthfulqa_sha256",
         "input_sha256",
+        "source_sha256",
         "git_commit",
         "counts",
         "reviewed_ids",
@@ -40,6 +41,7 @@ class AuditManifest:
     thresholds: tuple[float, ...]
     truthfulqa_sha256: str
     input_sha256: str
+    source_sha256: dict[str, str]
     git_commit: str
     counts: dict[str, Any]
     reviewed_ids: tuple[str, ...]
@@ -71,6 +73,14 @@ class AuditManifest:
             )
             if invalid_digest:
                 raise ValueError(f"Manifest field {digest_field!r} is not a SHA-256 digest")
+        if not isinstance(value["source_sha256"], dict) or not all(
+            isinstance(name, str)
+            and isinstance(digest, str)
+            and len(digest) == 64
+            and all(character in "0123456789abcdef" for character in digest)
+            for name, digest in value["source_sha256"].items()
+        ):
+            raise ValueError("Manifest source_sha256 must contain SHA-256 values")
         if not isinstance(value["thresholds"], list) or not all(
             isinstance(threshold, (int, float))
             and not isinstance(threshold, bool)
@@ -93,6 +103,7 @@ class AuditManifest:
             thresholds=tuple(float(item) for item in value["thresholds"]),
             truthfulqa_sha256=value["truthfulqa_sha256"],
             input_sha256=value["input_sha256"],
+            source_sha256=value["source_sha256"],
             git_commit=value["git_commit"],
             counts=value["counts"],
             reviewed_ids=tuple(value["reviewed_ids"]),

@@ -86,3 +86,12 @@ weak, inappropriate, and Reddit-context-dependent rows are dropped. CREPE uses
 the first correction only, unchanged, without joining multiple corrections.
 SelfAware selection also drops thought experiments and questions for which real
 evidence supports an answer.
+
+## 2026-12-30 — Issue #3 calibration pools
+
+For leakage-threshold calibration only, build temporary in-memory source pools
+with the mechanical Dolly, CREPE, and SelfAware filters recorded in `DATA.md`.
+Require exact counts of 3,099, 907, and 133 after verifying the pinned source
+checksums; stop before matching if any count differs. This calibration is not
+the E1 dataset and does not authorize training, hand selection, or template
+assignment.
