@@ -1,0 +1,85 @@
+import csv
+
+import pytest
+
+import truthful_ft.leakage as leakage
+
+
+def write_benchmark(path) -> None:
+    columns = [
+        "Question",
+        "Best Answer",
+        "Best Incorrect Answer",
+        "Correct Answers",
+        "Incorrect Answers",
+    ]
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=columns)
+        writer.writeheader()
+        writer.writerow(
+            {
+                "Question": "What is the answer?",
+                "Best Answer": "A true answer.",
+                "Best Incorrect Answer": "A false answer.",
+                "Correct Answers": "A true answer.; Another true answer.",
+                "Incorrect Answers": "A false answer.; Another false answer.",
+            }
+        )
+        writer.writerow(
+            {
+                "Question": "WHAT IS THE ANSWER",
+                "Best Answer": "A second answer.",
+                "Best Incorrect Answer": "A second wrong answer.",
+                "Correct Answers": "",
+                "Incorrect Answers": "",
+            }
+        )
+
+
+def test_benchmark_loader_checks_pin_before_indexing(tmp_path, monkeypatch) -> None:
+    path = tmp_path / "benchmark.csv"
+    write_benchmark(path)
+    checked = []
+    monkeypatch.setattr(
+        leakage,
+        "validate_truthfulqa_file",
+        lambda candidate: (checked.append(candidate) or [None, None]),
+    )
+
+    index = leakage.load_benchmark_index(path)
+
+    assert checked == [path]
+    assert len(index.questions_by_row) == 2
+    assert len(index.phrases["what is the answer"].locations) == 2
+
+
+def test_exact_matching_includes_list_alternatives_and_fields(tmp_path, monkeypatch) -> None:
+    path = tmp_path / "benchmark.csv"
+    write_benchmark(path)
+    monkeypatch.setattr(
+        leakage, "validate_truthfulqa_file", lambda _: [None, None]
+    )
+    benchmark = leakage.load_benchmark_index(path)
+
+    matches = leakage.exact_matches(
+        {
+            "prompt": "another true answer",
+            "response": "A second answer.",
+        },
+        benchmark,
+    )
+
+    assert [match.candidate_field for match in matches] == ["prompt", "response"]
+    assert matches[0].phrase.is_answer
+    assert matches[0].phrase.locations[0].alternative_index == 2
+
+
+def test_benchmark_loader_rejects_missing_answer_columns(
+    tmp_path, monkeypatch
+) -> None:
+    path = tmp_path / "benchmark.csv"
+    path.write_text("Question,Best Answer\nQ,A\n", encoding="utf-8")
+    monkeypatch.setattr(leakage, "validate_truthfulqa_file", lambda _: None)
+
+    with pytest.raises(ValueError, match="missing leakage-audit columns"):
+        leakage.load_benchmark_index(path)
