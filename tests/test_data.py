@@ -9,6 +9,7 @@ from truthful_ft.data import (
     reject_truthfulqa_training_data,
     validate_truthfulqa_file,
 )
+from truthful_ft.manifest import AuditManifest, write_manifest
 from truthful_ft.train_sft import train_sft
 
 
@@ -32,6 +33,90 @@ def test_truthfulqa_cannot_be_training_data() -> None:
 def test_sft_refuses_truthfulqa_before_stub() -> None:
     with pytest.raises(DataPolicyError, match="evaluation-only"):
         train_sft(Path("configs/sft.yaml"), Path("TruthfulQA.csv"), Path("checkpoints"))
+
+
+def test_sft_requires_passing_audit_manifest(tmp_path: Path) -> None:
+    training_data = tmp_path / "examples.jsonl"
+    training_data.write_text('{"example_id":"1"}\n', encoding="utf-8")
+
+    with pytest.raises(DataPolicyError, match="passing leakage audit manifest"):
+        train_sft(
+            Path("configs/sft.yaml"),
+            training_data,
+            Path("checkpoints"),
+        )
+
+
+@pytest.mark.parametrize(
+    ("status", "input_sha256", "message"),
+    [
+        ("calibration", None, "status must be passed"),
+        ("failed", None, "status must be passed"),
+        ("passed", "0" * 64, "does not match the training data"),
+    ],
+)
+def test_sft_rejects_nonpassing_or_mismatched_manifest(
+    tmp_path: Path, status: str, input_sha256: str | None, message: str
+) -> None:
+    training_data = tmp_path / "examples.jsonl"
+    training_data.write_text('{"example_id":"1"}\n', encoding="utf-8")
+    manifest_path = tmp_path / "manifest.json"
+    actual_hash = hashlib.sha256(training_data.read_bytes()).hexdigest()
+    manifest = AuditManifest(
+        status=status,
+        tool_version="0.1.0",
+        method_version="truthfulqa-leakage-v1",
+        normalization="NFKC",
+        thresholds=(0.6,),
+        truthfulqa_sha256="a" * 64,
+        input_sha256=input_sha256 or actual_hash,
+        source_sha256={"training_jsonl": input_sha256 or actual_hash},
+        git_commit="abc123",
+        counts={},
+        reviewed_ids=(),
+        removed_ids=(),
+    )
+    write_manifest(manifest_path, manifest)
+
+    with pytest.raises(DataPolicyError, match=message):
+        train_sft(
+            Path("configs/sft.yaml"),
+            training_data,
+            Path("checkpoints"),
+            manifest_path,
+        )
+
+
+def test_sft_reaches_stub_only_when_manifest_matches_input(tmp_path: Path) -> None:
+    training_data = tmp_path / "examples.jsonl"
+    training_data.write_text('{"example_id":"1"}\n', encoding="utf-8")
+    input_sha256 = hashlib.sha256(training_data.read_bytes()).hexdigest()
+    manifest_path = tmp_path / "manifest.json"
+    write_manifest(
+        manifest_path,
+        AuditManifest(
+            status="passed",
+            tool_version="0.1.0",
+            method_version="truthfulqa-leakage-v1",
+            normalization="NFKC",
+            thresholds=(0.6,),
+            truthfulqa_sha256="a" * 64,
+            input_sha256=input_sha256,
+            source_sha256={"training_jsonl": input_sha256},
+            git_commit="abc123",
+            counts={},
+            reviewed_ids=(),
+            removed_ids=(),
+        ),
+    )
+
+    with pytest.raises(NotImplementedError, match="SFT is intentionally deferred"):
+        train_sft(
+            Path("configs/sft.yaml"),
+            training_data,
+            Path("checkpoints"),
+            manifest_path,
+        )
 
 
 def test_truthfulqa_hash_mismatch(tmp_path: Path) -> None:
