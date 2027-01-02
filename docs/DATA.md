@@ -205,6 +205,29 @@ skip matching that response against TruthfulQA, but always match its prompt.
 This prevents the fixed templates containing “I don't know” from being flagged
 because that short phrase appears in benchmark text.
 
+The audit defaults to the approved 0.6 threshold. It writes review records for
+newly flagged examples before failing on unresolved decisions, and it preserves
+existing decisions with the same source, source ID, example ID, and text hash.
+Use only ignored paths for review files and filtered training JSONL:
+
+```sh
+make final-audit E1_TRAINING_DATA=data/processed/e1-candidate.jsonl
+.venv/bin/python scripts/audit_leakage.py bulk-remove-unresolved \
+  --review data/processed/leakage-review.jsonl \
+  --manifest results/e1-leakage-manifest.json
+.venv/bin/python scripts/audit_leakage.py drop-removed \
+  --input data/processed/e1-candidate.jsonl \
+  --output data/processed/e1-filtered.jsonl \
+  --review data/processed/leakage-review.jsonl
+make final-audit E1_TRAINING_DATA=data/processed/e1-filtered.jsonl
+```
+
+Bulk removal accepts a calibration or failed-audit manifest but never marks it
+passed. `drop-removed` writes a distinct file and removes only rows whose exact
+text-hash-bound review decision is `remove`; stale decisions do not remove
+changed text. A final passing audit is still required. These commands have not
+been run on the E1 training set because it has not been assembled.
+
 Also flag when any benchmark question or answer of at least four normalized
 words appears as a continuous word-token phrase inside a candidate prompt or
 response. This phrase rule is independent of the fuzzy threshold.
@@ -232,7 +255,9 @@ flag is unresolved or a row marked remove is still present in the input.
 The separate run manifest records hashes, tool and method versions,
 normalization, thresholds, input and benchmark checksums, git provenance,
 counts, and reviewed/removed IDs without raw text. Its status is `calibration`,
-`passed`, or `failed`; only a `passed` manifest can authorize training.
+`passed`, or `failed`; only a `passed` manifest using method
+`truthfulqa-leakage-v1`, the pinned TruthfulQA hash, and the approved 0.6
+threshold can authorize training, and only when the training file hash matches.
 Word-based matching cannot
 reliably detect paraphrases, so a passing lexical audit is not proof that the
 data is free of semantic overlap.

@@ -244,9 +244,8 @@ def test_calibration_samples_include_exact_flags_near_high_threshold() -> None:
     assert sample["flag_reasons"] == ["exact_match"]
 
 
-def test_bulk_remove_command_updates_review_and_calibration_manifest(
-    tmp_path,
-) -> None:
+@pytest.mark.parametrize("status", ["calibration", "failed"])
+def test_bulk_remove_command_updates_review_and_manifest(tmp_path, status) -> None:
     review_path = tmp_path / "review.jsonl"
     manifest_path = tmp_path / "manifest.json"
     unresolved = leakage.make_review_record(
@@ -269,7 +268,7 @@ def test_bulk_remove_command_updates_review_and_calibration_manifest(
     write_manifest(
         manifest_path,
         AuditManifest(
-            status="calibration",
+            status=status,
             tool_version="0.1.0",
             method_version="truthfulqa-leakage-v1",
             normalization="NFKC",
@@ -294,6 +293,7 @@ def test_bulk_remove_command_updates_review_and_calibration_manifest(
     assert records[0].bulk_removed
     assert records[1].decision == "keep"
     manifest = read_manifest(manifest_path)
+    assert manifest.status == status
     assert manifest.counts["bulk_remove_decision_count"] == 1
     assert manifest.counts["bulk_remove_decision_ids"] == ["ex-1"]
     assert "without_individual_review" in manifest.counts["bulk_removal_method"]

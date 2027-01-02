@@ -26,12 +26,15 @@ from truthful_ft.leakage import (  # noqa: E402
     BenchmarkIndex,
     find_leakage_flags,
     load_benchmark_index,
+    merge_review_records,
     read_review_file,
+    removed_review_keys,
     resolve_review_decisions,
     review_key,
     write_review_file,
 )
 from truthful_ft.manifest import (  # noqa: E402
+    APPROVED_LEAKAGE_THRESHOLD,
     METHOD_VERSION,
     NORMALIZATION_DESCRIPTION,
     TOOL_VERSION,
@@ -98,7 +101,9 @@ def build_parser() -> argparse.ArgumentParser:
     audit = commands.add_parser("audit", help="audit a versioned training JSONL")
     audit.add_argument("--input", type=Path, required=True)
     audit.add_argument("--truthfulqa", type=Path, default=DEFAULT_TRUTHFULQA)
-    audit.add_argument("--threshold", type=float, required=True)
+    audit.add_argument(
+        "--threshold", type=float, default=APPROVED_LEAKAGE_THRESHOLD
+    )
     audit.add_argument("--review", type=Path, required=True)
     audit.add_argument("--manifest-out", type=Path, required=True)
     audit.set_defaults(handler=run_audit_command)
@@ -110,6 +115,15 @@ def build_parser() -> argparse.ArgumentParser:
     bulk_remove.add_argument("--review", type=Path, required=True)
     bulk_remove.add_argument("--manifest", type=Path, required=True)
     bulk_remove.set_defaults(handler=run_bulk_remove_command)
+
+    drop_removed = commands.add_parser(
+        "drop-removed",
+        help="write a new training JSONL without rows marked remove",
+    )
+    drop_removed.add_argument("--input", type=Path, required=True)
+    drop_removed.add_argument("--output", type=Path, required=True)
+    drop_removed.add_argument("--review", type=Path, required=True)
+    drop_removed.set_defaults(handler=run_drop_removed_command)
     return parser
 
 
@@ -197,6 +211,7 @@ def run_audit_command(args: argparse.Namespace) -> None:
     ]
 
     flagged_keys = set()
+    flagged_records = []
     evidence_by_source: dict[str, int] = {}
     candidates_by_source: dict[str, int] = {}
     for candidate in candidates:
@@ -211,11 +226,16 @@ def run_audit_command(args: argparse.Namespace) -> None:
         if flags:
             key = review_key(candidate)
             flagged_keys.add(key)
+            flagged_records.append((candidate, flags))
             evidence_by_source[candidate.source] = (
                 evidence_by_source.get(candidate.source, 0) + len(flags)
             )
 
-    review_records = read_review_file(args.review)
+    existing_records = (
+        read_review_file(args.review) if args.review.exists() else []
+    )
+    review_records = merge_review_records(existing_records, flagged_records)
+    write_review_file(args.review, review_records)
     bulk_removed_ids = tuple(
         sorted(
             record.example_id
@@ -316,6 +336,49 @@ def run_bulk_remove_command(args: argparse.Namespace) -> None:
                 ],
                 "reviewed_individually": False,
                 "manifest_file": str(args.manifest),
+            },
+            indent=2,
+        )
+    )
+
+
+def run_drop_removed_command(args: argparse.Namespace) -> None:
+    ensure_ignored_path(args.review)
+    ensure_ignored_path(args.output)
+    if args.input.resolve() == args.output.resolve():
+        raise ValueError("The filtered training output must be a new file")
+    if args.output.resolve() == args.review.resolve():
+        raise ValueError("The filtered training output cannot overwrite the review file")
+
+    examples = validate_training_jsonl(args.input)
+    review_records = read_review_file(args.review)
+    removed_keys = removed_review_keys(review_records)
+    input_lines = args.input.read_text(encoding="utf-8").splitlines(keepends=True)
+    if len(input_lines) != len(examples):
+        raise ValueError("Training JSONL row count changed while preparing output")
+    retained_lines = []
+    for line, example in zip(input_lines, examples, strict=True):
+        candidate = AuditCandidate(
+            example.example_id,
+            example.source,
+            example.source_id,
+            example.prompt,
+            example.response,
+        )
+        if review_key(candidate) not in removed_keys:
+            retained_lines.append(line)
+    if not retained_lines:
+        raise ValueError("Removing reviewed rows would leave no training examples")
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text("".join(retained_lines), encoding="utf-8")
+    print(
+        json.dumps(
+            {
+                "input_rows": len(examples),
+                "removed_rows": len(examples) - len(retained_lines),
+                "output_rows": len(retained_lines),
+                "output_file": str(args.output),
             },
             indent=2,
         )

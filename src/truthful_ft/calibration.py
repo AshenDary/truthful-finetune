@@ -419,8 +419,10 @@ def bulk_remove_review_file(
     review_path: Path, manifest_path: Path
 ) -> tuple[str, ...]:
     manifest = read_manifest(manifest_path)
-    if manifest.status != "calibration":
-        raise ValueError("Bulk removal requires a calibration manifest")
+    if manifest.status not in {"calibration", "failed"}:
+        raise ValueError(
+            "Bulk removal requires a calibration or failed audit manifest"
+        )
     records = read_review_file(review_path)
     updated, newly_removed_ids = bulk_remove_unresolved(records)
     bulk_removed_ids = tuple(

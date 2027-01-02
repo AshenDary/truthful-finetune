@@ -140,6 +140,38 @@ def make_review_record(
     )
 
 
+def merge_review_records(
+    existing: Iterable[ReviewRecord],
+    flagged: Iterable[tuple[AuditCandidate, Iterable[LeakageFlag]]],
+) -> list[ReviewRecord]:
+    records: dict[ReviewKey, ReviewRecord] = {}
+    for record in existing:
+        key = _review_record_key(record)
+        if key in records:
+            raise ValueError(
+                f"Duplicate review decision for example {record.example_id!r}"
+            )
+        records[key] = record
+    for candidate, flags in flagged:
+        key = review_key(candidate)
+        records.setdefault(key, make_review_record(candidate, flags))
+    return list(records.values())
+
+
+def removed_review_keys(records: Iterable[ReviewRecord]) -> set[ReviewKey]:
+    decisions: dict[ReviewKey, ReviewRecord] = {}
+    for record in records:
+        key = _review_record_key(record)
+        if key in decisions:
+            raise ValueError(
+                f"Duplicate review decision for example {record.example_id!r}"
+            )
+        decisions[key] = record
+    return {
+        key for key, record in decisions.items() if record.decision == "remove"
+    }
+
+
 def bulk_remove_unresolved(
     records: Iterable[ReviewRecord],
 ) -> tuple[list[ReviewRecord], tuple[str, ...]]:
@@ -183,12 +215,7 @@ def resolve_review_decisions(
     current_identities = {key[:3] for key in current_keys}
     decisions: dict[ReviewKey, ReviewRecord] = {}
     for record in records:
-        key = (
-            record.source,
-            record.source_id,
-            record.example_id,
-            record.text_sha256,
-        )
+        key = _review_record_key(record)
         if key in decisions:
             raise ValueError(f"Duplicate review decision for example {record.example_id!r}")
         decisions[key] = record
@@ -226,6 +253,15 @@ def resolve_review_decisions(
         )
     )
     return ReviewResolution(reviewed_ids, removed_ids)
+
+
+def _review_record_key(record: ReviewRecord) -> ReviewKey:
+    return (
+        record.source,
+        record.source_id,
+        record.example_id,
+        record.text_sha256,
+    )
 
 
 def word_tokens(text: str) -> tuple[str, ...]:

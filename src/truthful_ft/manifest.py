@@ -10,6 +10,7 @@ from typing import Any
 
 TOOL_VERSION = "0.1.0"
 METHOD_VERSION = "truthfulqa-leakage-v1"
+APPROVED_LEAKAGE_THRESHOLD = 0.6
 NORMALIZATION_DESCRIPTION = (
     "Unicode NFKC; case-fold; replace Unicode punctuation with spaces; "
     "collapse whitespace"

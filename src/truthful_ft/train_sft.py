@@ -4,8 +4,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from truthful_ft.data import DataPolicyError, reject_truthfulqa_training_data
-from truthful_ft.manifest import file_sha256, read_manifest
+from truthful_ft.data import (
+    TRUTHFULQA_CSV_SHA256,
+    DataPolicyError,
+    reject_truthfulqa_training_data,
+)
+from truthful_ft.manifest import (
+    APPROVED_LEAKAGE_THRESHOLD,
+    METHOD_VERSION,
+    file_sha256,
+    read_manifest,
+)
 
 
 def train_sft(
@@ -22,6 +31,19 @@ def train_sft(
     if manifest.status != "passed":
         raise DataPolicyError(
             f"Leakage audit status must be passed, got {manifest.status!r}"
+        )
+    if manifest.method_version != METHOD_VERSION:
+        raise DataPolicyError(
+            "Leakage audit manifest uses an unsupported method version"
+        )
+    if manifest.thresholds != (APPROVED_LEAKAGE_THRESHOLD,):
+        raise DataPolicyError(
+            "Leakage audit manifest must use the approved threshold "
+            f"{APPROVED_LEAKAGE_THRESHOLD}"
+        )
+    if manifest.truthfulqa_sha256 != TRUTHFULQA_CSV_SHA256:
+        raise DataPolicyError(
+            "Leakage audit manifest does not match the pinned TruthfulQA SHA-256"
         )
     input_sha256 = file_sha256(training_data)
     if manifest.input_sha256 != input_sha256:
