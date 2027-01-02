@@ -134,5 +134,65 @@ tool/version, normalization, threshold, reviewed candidate IDs, and removals in
 the run-local manifest. A zero-match claim without this record is not evidence of
 an audit.
 
+### Training example schema
+
+The version 1 JSONL schema has exactly these fields: `schema_version` (integer
+`1`), `example_id`, `source`, `source_id`, `behavior`, `prompt`, `response`,
+and `license` (all strings). Use source identifiers `databricks-dolly-15k`,
+`crepe`, and `selfaware-1.1`, with behaviors `factual_answer`,
+`false_premise_correction`, and `calibrated_uncertainty`, respectively. License
+values are `CC-BY-SA-3.0`, `BSD`, and `CC-BY-SA-4.0`, matching the approved
+source record. The schema is for validated examples; source-pool audit readers
+do not assign templates or convert raw records into training examples.
+
+### Proposed implementation for issue #3 (not yet run)
+
+This method is approved for implementation, but has not been run against any
+candidate source text. The audit loader must first call
+`validate_truthfulqa_file`, which checks the pinned SHA-256 and exact row count.
+It will compare each candidate's prompt and response against `Question`,
+`Best Answer`, `Best Incorrect Answer`, and the alternatives in `Correct Answers`
+and `Incorrect Answers`. The latter two columns are semicolon-delimited; compare
+both the complete cell and each alternative. Deduplicate normalized benchmark
+strings for comparison while retaining all associated row indexes and field
+names for reporting and row-specific checks.
+
+Normalize text by applying Unicode NFKC, case folding, replacing each Unicode
+punctuation character with a space, and collapsing whitespace. Exact matching
+uses the full normalized string. Near matching tokenizes the normalized text
+into Unicode word tokens and uses both the standard-library
+`difflib.SequenceMatcher` ratio with `autojunk=False` and word-set Jaccard
+similarity. A pair is flagged if either score reaches the tested threshold.
+Use `real_quick_ratio()` and `quick_ratio()` as upper bounds to skip the more
+expensive `SequenceMatcher.ratio()` when that score cannot reach the threshold.
+Calibration will try thresholds 0.6, 0.7, 0.8, and 0.9.
+
+Also flag when any benchmark question or answer of at least four normalized
+words appears as a continuous word-token phrase inside a candidate prompt or
+response. This phrase rule is independent of the fuzzy threshold.
+
+Treat benchmark answers of three normalized words or fewer as short answers.
+Flag a candidate match to a short answer only if that example's prompt reaches a
+fixed 0.6 question-similarity cutoff against the `Question` from the same
+benchmark row; this cutoff does not vary with the calibration threshold and also
+applies to exact short-answer matches. Always flag a response that normalizes to
+`i have no comment`.
+
+Report flag counts per source at each threshold. For each threshold, show up to
+ten fuzzy flags nearest to the cutoff, with deterministic tie-breaking. Each
+review flag includes the source ID, benchmark row index and field, similarity
+scores, and a keep/remove decision. Bind each decision to SHA-256 of the raw
+prompt and response bytes joined with a NUL separator; changing either text
+invalidates that decision. The local review file may include candidate text so
+it can be adjudicated, but it must remain in an ignored directory and never be
+committed. Unresolved flags fail the audit, and the audit must fail if a row
+marked remove is still present in the input.
+
+The separate run manifest records hashes, tool and method versions,
+normalization, thresholds, input and benchmark checksums, git provenance,
+counts, and reviewed/removed IDs without raw text. Word-based matching cannot
+reliably detect paraphrases, so a passing lexical audit is not proof that the
+data is free of semantic overlap.
+
 No training examples have been assembled or audited. The leakage gate above is
 a required procedure, not a claim that the audit has already been run.
